@@ -336,6 +336,11 @@
                     </div>
                 </div>
 
+                <div x-show="activeClaim.is_policy_violation" x-cloak class="p-3.5 rounded-2xl border border-amber-300 bg-amber-50 text-amber-950 space-y-1" role="alert">
+                    <p class="text-[10px] font-black uppercase tracking-wider"><i class="fa-solid fa-scale-unbalanced-flip mr-1"></i> Policy review required</p>
+                    <p class="text-xs leading-relaxed" x-text="activeClaim.policy_violation_reason || 'A policy limit was exceeded. Review the claim and applicable expense policy.'"></p>
+                </div>
+
                 <!-- XAI Risk & Integrity Audit Box -->
                 <div x-show="activeClaim.risk_score !== null" x-cloak
                     class="p-3.5 bg-slate-900 text-white rounded-2xl space-y-3 text-xs shadow-md border border-slate-800">

@@ -10,6 +10,7 @@ use App\Models\Vehicle;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 
 class Phase2LogicAndRuntimeBugFixesTest extends TestCase
@@ -18,6 +19,10 @@ class Phase2LogicAndRuntimeBugFixesTest extends TestCase
 
     public function test_mileage_claim_resubmission_succeeds_and_updates_calculated_amount()
     {
+        config(['services.google.maps_api_key' => 'test-key']);
+        Http::fake(['maps.googleapis.com/*' => Http::response([
+            'rows' => [['elements' => [['status' => 'OK', 'distance' => ['value' => 100000]]]]],
+        ])]);
         Storage::fake('private');
 
         $staff = User::factory()->create([

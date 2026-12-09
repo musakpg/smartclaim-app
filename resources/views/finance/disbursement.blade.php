@@ -307,6 +307,20 @@
                             </div>
 
                             <!-- Cost Breakdown -->
+                            <div x-show="selectedClaim.is_policy_violation" x-cloak class="p-3 rounded-xl border border-amber-300 bg-amber-50 text-amber-950 space-y-1" role="alert">
+                                <p class="text-[10px] font-black uppercase tracking-wider">Policy review required</p>
+                                <p class="text-xs leading-relaxed" x-text="selectedClaim.policy_violation_reason || 'A policy limit was exceeded. Review the approval record before payment.'"></p>
+                            </div>
+                            <template x-if="selectedClaim.fraud_flags && selectedClaim.fraud_flags.length">
+                                <div class="p-3 rounded-xl border border-rose-200 bg-rose-50 text-rose-950 space-y-2">
+                                    <p class="text-[10px] font-black uppercase tracking-wider">Explainable risk flags</p>
+                                    <template x-for="(flag, index) in selectedClaim.fraud_flags" :key="index">
+                                        <p class="text-xs leading-relaxed"><strong x-text="flag.title || flag.flag_type"></strong><span>: </span><span x-text="flag.description"></span></p>
+                                    </template>
+                                </div>
+                            </template>
+
+                            <!-- Cost Breakdown -->
                             <div class="space-y-2">
                                 <span class="font-bold text-slate-700 uppercase tracking-wider text-[11px] block">Itemized Cost Breakdown</span>
                                 <div class="bg-slate-50 rounded-2xl border border-slate-100 p-3 space-y-2 max-h-40 overflow-y-auto">

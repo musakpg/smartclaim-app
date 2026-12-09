@@ -18,6 +18,7 @@ return new class extends Migration
             $table->string('bank_name');
             $table->string('bank_account_no');
             $table->string('bank_account_holder')->nullable();
+            $table->string('role')->default('Staff');
             $table->string('activation_token', 64)->unique();
             $table->timestamp('created_at')->nullable();
         });

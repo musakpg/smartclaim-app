@@ -15,6 +15,7 @@ use App\Models\Vehicle;
 use App\Services\ActiveLearningService;
 use App\Services\BudgetEnforcementService;
 use App\Services\FraudDetectionService;
+use App\Services\MileageDistanceService;
 use App\Services\NotificationService;
 use App\Services\ReceiptOcrService;
 use App\Services\SlaTrackingService;
@@ -136,7 +137,13 @@ class ClaimSubmissionController extends Controller
             $rateRecord = MileageRate::whereRaw('LOWER(vehicle_type) = ?', [strtolower($vehicleType)])->latest()->first();
             $ratePerKm = $rateRecord ? (float) $rateRecord->rate : ($vehicleType === 'Motorcycle' ? 0.30 : 0.60);
 
-            $km = (float) $request->input('mileage_km');
+            $distanceResult = app(MileageDistanceService::class)->verify(
+                $request->input('start_location'),
+                $request->input('destination_location'),
+                (float) $request->input('mileage_km')
+            );
+            $km = $distanceResult['distance_km'];
+            $request->merge(['mileage_km' => $km]);
             // Authoritative server-calculated amount
             $calculatedAmount = round($km * $ratePerKm, 2);
 
@@ -191,12 +198,12 @@ class ClaimSubmissionController extends Controller
             // Physical Image Hash Duplicate Check
             $uploadedReceiptFile = $request->file('receipt');
             if ($uploadedReceiptFile) {
-                $imageHashToCheck = hash('sha256', file_get_contents($uploadedReceiptFile->getRealPath()));
+                $imageHashToCheck = hash_file('sha256', $uploadedReceiptFile->getRealPath());
                 $duplicateClaim = Claim::where('receipt_image_hash', $imageHashToCheck)->first();
 
                 if ($duplicateClaim) {
                     return redirect()->back()
-                        ->withErrors(['duplicate' => "Security Violation: This exact physical receipt was already submitted in voucher #CLM-{$duplicateClaim->claim_id}. Please upload an authentic receipt."])
+                        ->withErrors(['duplicate' => "Duplicate receipt: this image was already submitted as CLM-{$duplicateClaim->claim_id}. Please check your claim history before trying again. / Resit pendua: imej ini telah dihantar sebagai CLM-{$duplicateClaim->claim_id}. Sila semak sejarah tuntutan sebelum mencuba lagi."])
                         ->withInput();
                 }
             }
@@ -243,6 +250,15 @@ class ClaimSubmissionController extends Controller
             $request->input('destination_location'),
             $request->input('mileage_km') ? (float) $request->input('mileage_km') : null
         );
+        if ($isMileage && !empty($distanceResult['offline'])) {
+            $fraudEvaluation['score'] = max(30, $fraudEvaluation['score']);
+            $fraudEvaluation['flags'][] = [
+                'flag_type' => 'MILEAGE_DISTANCE_UNVERIFIED',
+                'severity' => 'warning',
+                'title' => 'Offline mileage estimate',
+                'description' => 'Google route verification was unavailable. This route uses a capped estimate and needs reviewer attention.',
+            ];
+        }
 
         // Active Learning Feedback
         $initialAiPrediction = $request->input('ai_raw_prediction') ?? $request->input('predicted_category');
@@ -532,6 +548,8 @@ class ClaimSubmissionController extends Controller
      */
     public function resubmit(Request $request, $id)
     {
+        $distanceResult = null;
+        $replacementReceiptHash = null;
         $claim = Claim::with('items')->findOrFail($id);
         $currentUserId = Auth::id();
         if (!$currentUserId) {
@@ -573,6 +591,18 @@ class ClaimSubmissionController extends Controller
                 'mileage_document' => 'nullable|image|max:5120',
                 'business_purpose' => 'required|string',
             ]);
+            $vehicle = Vehicle::where('vehicle_id', $request->input('vehicle_id'))
+                ->where('user_id', Auth::id())
+                ->where('ownership_type', 'personal')
+                ->where('approval_status', 'Approved')
+                ->whereDate('roadtax_expiry', '>=', Carbon::today())
+                ->firstOrFail();
+            $distanceResult = app(MileageDistanceService::class)->verify(
+                $request->input('start_location'),
+                $request->input('destination_location'),
+                (float) $request->input('mileage_km')
+            );
+            $request->merge(['mileage_km' => $distanceResult['distance_km']]);
         } else {
             $request->validate([
                 'title' => 'required|string|max:255',
@@ -584,18 +614,35 @@ class ClaimSubmissionController extends Controller
                 'business_purpose' => 'required|string',
                 'receipt_image' => 'nullable|image|max:5120',
             ]);
+
+            if ($request->hasFile('receipt_image')) {
+                $replacementReceiptHash = hash_file('sha256', $request->file('receipt_image')->getRealPath());
+                $duplicate = Claim::where('receipt_image_hash', $replacementReceiptHash)
+                    ->where('claim_id', '!=', $claim->claim_id)
+                    ->first();
+                if ($duplicate) {
+                    return redirect()->back()->withErrors([
+                        'duplicate' => "Duplicate receipt: this image was already submitted as CLM-{$duplicate->claim_id}. Please check your claim history before trying again. / Resit pendua: imej ini telah dihantar sebagai CLM-{$duplicate->claim_id}. Sila semak sejarah tuntutan sebelum mencuba lagi.",
+                    ])->withInput();
+                }
+            }
         }
 
-        return DB::transaction(function () use ($request, $claim, $isMileage) {
+        return DB::transaction(function () use ($request, $claim, $isMileage, $distanceResult, $replacementReceiptHash) {
             $oldStatus = $claim->status;
 
             if ($isMileage) {
-                $vehicle = Vehicle::findOrFail($request->input('vehicle_id'));
+                $vehicle = Vehicle::where('vehicle_id', $request->input('vehicle_id'))
+                    ->where('user_id', Auth::id())
+                    ->where('ownership_type', 'personal')
+                    ->where('approval_status', 'Approved')
+                    ->whereDate('roadtax_expiry', '>=', Carbon::today())
+                    ->firstOrFail();
                 $claim->title = $request->input('title');
                 $claim->vehicle_id = $vehicle->vehicle_id;
                 $claim->vehicle_plate_number = $vehicle->plate_number;
                 $claim->vehicle_type = $vehicle->vehicle_type;
-                $claim->mileage_km = (float) $request->input('mileage_km');
+                $claim->mileage_km = $distanceResult['distance_km'];
                 $claim->start_location = $request->input('start_location');
                 $claim->destination_location = $request->input('destination_location');
                 $claim->business_purpose = $request->input('business_purpose');
@@ -607,6 +654,17 @@ class ClaimSubmissionController extends Controller
                 $mileageRate = MileageRate::whereRaw('LOWER(vehicle_type) = ?', [strtolower($vehicleType)])->latest()->first();
                 $ratePerKm = $mileageRate ? (float) $mileageRate->rate : ($vehicleType === 'Motorcycle' ? 0.30 : 0.60);
                 $claim->amount = round($claim->mileage_km * $ratePerKm, 2);
+                if (!empty($distanceResult['offline'])) {
+                    $flags = $claim->fraud_flags ?? [];
+                    $flags[] = [
+                        'flag_type' => 'MILEAGE_DISTANCE_UNVERIFIED',
+                        'severity' => 'warning',
+                        'title' => 'Offline mileage estimate',
+                        'description' => 'Google route verification was unavailable. This route uses a capped estimate and needs reviewer attention.',
+                    ];
+                    $claim->fraud_flags = $flags;
+                    $claim->risk_score = max(30, (int) $claim->risk_score);
+                }
 
                 if ($request->hasFile('mileage_document')) {
                     $claim->receipt_image_path = $request->file('mileage_document')->store('receipts', 'private');
@@ -627,7 +685,7 @@ class ClaimSubmissionController extends Controller
 
                 if ($request->hasFile('receipt_image')) {
                     $claim->receipt_image_path = $request->file('receipt_image')->store('receipts', 'private');
-                    $claim->receipt_image_hash = hash('sha256', file_get_contents($request->file('receipt_image')->getRealPath()));
+                    $claim->receipt_image_hash = $replacementReceiptHash;
                 }
             }
 

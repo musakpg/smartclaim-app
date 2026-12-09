@@ -31,7 +31,7 @@
                     <i class="fa-solid fa-key"></i>
                 </div>
                 <h2 class="text-base font-black text-slate-900 tracking-wider uppercase">ACTIVATE YOUR ACCOUNT</h2>
-                <p class="text-xs text-slate-500 mt-1">Hello <strong class="text-slate-800">{{ $user->name }}</strong>, please create a secure password to complete activation.</p>
+                <p class="text-xs text-slate-500 mt-1">You are setting up a {{ $user->role }} account. Choose your name and a secure password to complete activation.</p>
             </div>
 
             @if($errors->any())
@@ -52,6 +52,12 @@
                         <span>{{ $user->email }}</span>
                         <i class="fa-solid fa-circle-check text-emerald-500"></i>
                     </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label for="name" class="block text-xs font-bold text-slate-600">Your name *</label>
+                    <input type="text" id="name" name="name" value="{{ old('name', $user->name === 'Invited User' ? '' : $user->name) }}" required maxlength="255"
+                           class="w-full px-4 py-2.5 bg-slate-50 border border-slate-200 rounded-xl text-slate-800 outline-none text-xs font-medium focus:bg-white focus:border-emerald-500 focus:ring-1 focus:ring-emerald-500 transition-all">
                 </div>
 
                 <!-- New Password -->

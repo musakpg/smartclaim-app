@@ -33,6 +33,25 @@ class ModelEvaluationTest extends TestCase
         $response->assertSee('Continuous Active Learning Feedback Ledger');
     }
 
+    public function test_health_metrics_include_live_claim_and_correction_telemetry()
+    {
+        $manager = User::factory()->create(['role' => 'Manager']);
+        $staff = User::factory()->create(['role' => 'Staff']);
+        $claim = Claim::create([
+            'user_id' => $staff->user_id,
+            'claim_type' => 'Receipt',
+            'title' => 'Test receipt',
+            'amount' => 20,
+            'status' => 'Pending',
+        ]);
+        AiFeedback::recordDiscrepancy($claim->claim_id, null, $staff->user_id, 'category', 'Fuel', 'Meals', 90, 'OCR text');
+
+        $response = $this->actingAs($manager)->get(route('manager.api.benchmark.metrics'));
+        $response->assertOk()->assertJsonPath('live_telemetry.claims_processed', 1)
+            ->assertJsonPath('live_telemetry.category_corrections', 1)
+            ->assertJsonPath('live_telemetry.amount_corrections', 0);
+    }
+
     public function test_model_evaluation_dataset_can_be_exported_as_csv_and_json()
     {
         $manager = User::factory()->create(['role' => 'Manager']);

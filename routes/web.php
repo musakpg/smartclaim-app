@@ -66,8 +66,8 @@ Route::post('/login/process', [AuthController::class, 'processLogin'])->name('lo
 Route::post('/logout', [AuthController::class, 'logout'])->name('logout')->middleware('auth');
 
 // Staff Registration Gateways
-Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
-Route::post('/register', [AuthController::class, 'processRegister'])->name('register.process');
+Route::get('/register', fn () => abort(404))->name('register');
+Route::post('/register', fn () => abort(404))->name('register.process');
 
 // Account Activation & Password Setup
 Route::get('/setup-password/{token}', [AuthController::class, 'showSetupPassword'])->name('password.setup');
@@ -104,6 +104,7 @@ Route::middleware(['auth', 'role:Manager'])->prefix('manager')->name('manager.')
 
     // Administration Configuration
     Route::get('/user-management', [UserManagementController::class, 'userManagementIndex'])->name('user_management');
+    Route::post('/user-management/invitations', [UserManagementController::class, 'invite'])->name('user_management.invite');
     Route::post('/user-management/{id}/toggle-status', [UserManagementController::class, 'toggleUserStatus'])->name('user_management.toggle');
     Route::get('/expense-policies', [ExpensePolicyController::class, 'index'])->name('expense_policies');
     Route::put('/expense-policies/{id}', [ExpensePolicyController::class, 'update'])->name('expense_policies.update');

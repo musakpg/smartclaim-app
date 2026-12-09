@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Manager;
 
 use App\Http\Controllers\Controller;
 use App\Models\AiFeedback;
+use App\Models\AiLearningFeedback;
 use App\Models\Claim;
 use App\Models\ModelBenchmark;
 use Illuminate\Http\Request;
@@ -18,6 +19,7 @@ class ModelEvaluationController extends Controller
         $benchmarks = ModelBenchmark::all();
         $claims = Claim::where('claim_type', 'Receipt')->get();
         $feedbacks = AiFeedback::with(['claim', 'user'])->latest()->get();
+        $liveTelemetry = $this->liveTelemetry($claims, $feedbacks);
 
         $totalBenchmarkCount = $benchmarks->count();
         $evaluatedBenchmarks = $benchmarks->whereNotNull('predicted_category');
@@ -152,8 +154,8 @@ class ModelEvaluationController extends Controller
         $ocrDateAccuracy = ($correctDate / $totalPredictions) * 100;
         $ocrTaxInvoiceAccuracy = ($correctTaxInvoice / $totalPredictions) * 100;
 
-        $baselineAccuracy = 45.0; // Rule-based baseline accuracy
-        $avgExecutionTime = $benchmarks->avg('processing_time_ms') ?: 142.5;
+        $baselineAccuracy = $liveTelemetry['unedited_field_accuracy_rate'];
+        $avgExecutionTime = (float) ($benchmarks->avg('processing_time_ms') ?? 0);
 
         // Compute Precision, Recall, F1-Score for each category
         $f1List = [];
@@ -181,7 +183,7 @@ class ModelEvaluationController extends Controller
         }
         unset($vals);
 
-        $macroF1 = count($f1List) > 0 ? (array_sum($f1List) / count($f1List)) : 88.5;
+        $macroF1 = count($f1List) > 0 ? (array_sum($f1List) / count($f1List)) : 0.0;
 
         return view('manager.model-evaluation', compact(
             'benchmarks',
@@ -200,7 +202,8 @@ class ModelEvaluationController extends Controller
             'totalPredictions',
             'totalTP',
             'totalFP',
-            'totalFN'
+            'totalFN',
+            'liveTelemetry'
         ));
     }
 
@@ -535,22 +538,41 @@ class ModelEvaluationController extends Controller
     {
         $benchmarks = ModelBenchmark::whereNotNull('predicted_category')->get();
         $evaluatedCount = $benchmarks->count();
-        
-        if ($evaluatedCount === 0) {
-            return response()->json(['message' => 'No evaluation data available.']);
-        }
-        
+
         $metrics = [
             'total_evaluated' => $evaluatedCount,
-            'category_accuracy' => round(($benchmarks->where('is_category_correct', true)->count() / $evaluatedCount) * 100, 2),
-            'ocr_amount_accuracy' => round(($benchmarks->where('is_amount_correct', true)->count() / $evaluatedCount) * 100, 2),
-            'ocr_merchant_accuracy' => round(($benchmarks->where('is_merchant_correct', true)->count() / $evaluatedCount) * 100, 2),
-            'ocr_date_accuracy' => round(($benchmarks->where('is_date_correct', true)->count() / $evaluatedCount) * 100, 2),
-            'ocr_tax_invoice_accuracy' => round(($benchmarks->where('is_tax_invoice_correct', true)->count() / $evaluatedCount) * 100, 2),
-            'avg_execution_time_ms' => round($benchmarks->avg('processing_time_ms'), 2),
+            'category_accuracy' => $evaluatedCount ? round(($benchmarks->where('is_category_correct', true)->count() / $evaluatedCount) * 100, 2) : 0.0,
+            'ocr_amount_accuracy' => $evaluatedCount ? round(($benchmarks->where('is_amount_correct', true)->count() / $evaluatedCount) * 100, 2) : 0.0,
+            'ocr_merchant_accuracy' => $evaluatedCount ? round(($benchmarks->where('is_merchant_correct', true)->count() / $evaluatedCount) * 100, 2) : 0.0,
+            'ocr_date_accuracy' => $evaluatedCount ? round(($benchmarks->where('is_date_correct', true)->count() / $evaluatedCount) * 100, 2) : 0.0,
+            'ocr_tax_invoice_accuracy' => $evaluatedCount ? round(($benchmarks->where('is_tax_invoice_correct', true)->count() / $evaluatedCount) * 100, 2) : 0.0,
+            'avg_execution_time_ms' => round((float) ($benchmarks->avg('processing_time_ms') ?? 0), 2),
+            'live_telemetry' => $this->liveTelemetry(
+                Claim::where('claim_type', 'Receipt')->get(),
+                AiFeedback::all()
+            ),
             'timestamp' => now()->toIso8601String()
         ];
-        
+
         return response()->json($metrics);
+    }
+
+    private function liveTelemetry($claims, $feedbacks): array
+    {
+        $categoryCorrections = $feedbacks->where('field_name', 'category')->where('correction_status', 'corrected_by_staff')->count();
+        $amountCorrections = $feedbacks->where('field_name', 'amount')->where('correction_status', 'corrected_by_staff')->count();
+        $claimCount = $claims->count();
+        $fieldChecks = $claimCount * 2;
+        $correctedFields = min($fieldChecks, $categoryCorrections + $amountCorrections);
+
+        return [
+            'claims_processed' => $claimCount,
+            'unedited_field_accuracy_rate' => $fieldChecks > 0
+                ? round((($fieldChecks - $correctedFields) / $fieldChecks) * 100, 2)
+                : 0.0,
+            'category_corrections' => $categoryCorrections,
+            'amount_corrections' => $amountCorrections,
+            'learning_feedback_records' => AiLearningFeedback::count(),
+        ];
     }
 }

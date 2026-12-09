@@ -36,60 +36,28 @@ class FileAccessController extends Controller
         $currentUser = Auth::user();
         $currentUserId = $currentUser->user_id ?? $currentUser->id;
         $normalizedRole = strtolower(trim($currentUser->role ?? ''));
-        $isPrivileged = in_array($normalizedRole, ['manager', 'finance', 'fin']);
+        $isPrivileged = in_array($normalizedRole, ['manager', 'finance', 'fin'], true);
 
-        // Authorize: Only the document/claim owner, Finance auditors, or Managers can access files
-        if (!$isPrivileged) {
-            $baseName = basename($cleanFilename);
+        $claimPathQuery = Claim::where(function ($query) use ($path) {
+            $query->where('receipt_image_path', $path)->orWhere('payment_proof_path', $path);
+        });
+        $vehiclePathQuery = Vehicle::where(function ($query) use ($path) {
+            $query->where('grant_document_path', $path)->orWhere('roadtax_document_path', $path);
+        });
 
-            $ownsClaim = Claim::where('user_id', $currentUserId)
-                ->where(function ($query) use ($path, $baseName) {
-                    $query->where('receipt_image_path', $path)
-                        ->orWhere('payment_proof_path', $path)
-                        ->orWhere('receipt_image_path', 'like', "%{$baseName}")
-                        ->orWhere('payment_proof_path', 'like', "%{$baseName}");
-                })
-                ->exists();
+        $isRecordedDocument = $isPrivileged
+            ? ($claimPathQuery->exists() || $vehiclePathQuery->exists())
+            : ($claimPathQuery->where('user_id', $currentUserId)->exists()
+                || $vehiclePathQuery->where('user_id', $currentUserId)->exists());
 
-            $ownsVehicle = Vehicle::where('user_id', $currentUserId)
-                ->where(function ($query) use ($path, $baseName) {
-                    $query->where('grant_document_path', $path)
-                        ->orWhere('roadtax_document_path', $path)
-                        ->orWhere('grant_document_path', 'like', "%{$baseName}")
-                        ->orWhere('roadtax_document_path', 'like', "%{$baseName}");
-                })
-                ->exists();
-
-            if (!$ownsClaim && !$ownsVehicle) {
-                abort(403, 'Unauthorized access to this private document.');
-            }
+        if (!$isRecordedDocument) {
+            abort(403, 'Unauthorized access to this private document.');
         }
 
-        // Verify physical presence on storage disk
-        if (Storage::disk('private')->exists($path)) {
-            return response()->file(Storage::disk('private')->path($path));
+        if (!Storage::disk('private')->exists($path)) {
+            abort(404, 'File not found on private storage.');
         }
 
-        // Legacy fallback for documents previously stored in public disk
-        if (Storage::disk('public')->exists($path)) {
-            return response()->file(Storage::disk('public')->path($path));
-        }
-
-        // Check alternate image extensions (.jpg <-> .png <-> .jpeg)
-        $ext = strtolower(pathinfo($path, PATHINFO_EXTENSION));
-        $altExts = ['png', 'jpg', 'jpeg'];
-        $basePathWithoutExt = preg_replace('/\.[^.]+$/', '', $path);
-        foreach ($altExts as $alt) {
-            if ($alt === $ext) continue;
-            $altCandidate = $basePathWithoutExt . '.' . $alt;
-            if (Storage::disk('private')->exists($altCandidate)) {
-                return response()->file(Storage::disk('private')->path($altCandidate));
-            }
-            if (Storage::disk('public')->exists($altCandidate)) {
-                return response()->file(Storage::disk('public')->path($altCandidate));
-            }
-        }
-
-        abort(404, 'File not found on storage disk.');
+        return response()->file(Storage::disk('private')->path($path));
     }
 }

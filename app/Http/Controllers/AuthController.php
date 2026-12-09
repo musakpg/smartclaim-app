@@ -2,7 +2,6 @@
 
 namespace App\Http\Controllers;
 
-use App\Mail\AccountActivationMail;
 use App\Mail\PasswordResetSuccessMail;
 use App\Mail\ResetPasswordMail;
 use App\Models\User;
@@ -13,7 +12,6 @@ use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Str;
 
 class AuthController extends Controller
@@ -94,115 +92,46 @@ class AuthController extends Controller
     }
 
     /**
-     * Render the staff registration form interface.
+     * Public self-registration is disabled; accounts are provisioned by Managers.
      */
     public function showRegister()
     {
-        if (Auth::check()) {
-            return redirect()->route('dashboard');
-        }
-
-        return view('auth.register');
+        abort(404);
     }
 
     /**
-     * Process staff self-registration without immediate insertion into active users table.
-     * Stores in pending_registrations queue with a strict 5-minute expiration limit.
-     * Role is strictly reserved for normal Staff; Executive/Finance roles are pre-provisioned by administration.
+     * Keep old route targets closed if called directly.
      */
     public function processRegister(Request $request)
     {
-        $validated = $request->validate([
-            'name'             => 'required|string|max:255',
-            'email'            => 'required|string|email|max:255',
-            'bank_name'        => 'required|string|max:100',
-            'custom_bank_name' => 'nullable|string|max:100',
-            'bank_account_no'  => 'required|string|max:50',
-        ]);
-
-        $email = strtolower(trim($validated['email']));
-
-        // Check if an activated user already exists in users table
-        if (User::where('email', $email)->exists()) {
-            return redirect()->back()
-                ->withInput()
-                ->withErrors(['email' => 'This email address is already registered as an employee account.']);
-        }
-
-        $bankName = $validated['bank_name'];
-        if ($bankName === 'Other' && !empty($request->custom_bank_name)) {
-            $bankName = trim($request->custom_bank_name);
-        }
-
-        // Clean up any stale/expired pending registrations older than 5 minutes
-        DB::table('pending_registrations')->where('created_at', '<', Carbon::now()->subMinutes(5))->delete();
-
-        // Remove any previous pending attempts for this email
-        DB::table('pending_registrations')->where('email', $email)->delete();
-
-        $activationToken = Str::random(64);
-
-        // Save into pending_registrations only (NOT users table)
-        DB::table('pending_registrations')->insert([
-            'name'                => trim($validated['name']),
-            'email'               => $email,
-            'bank_name'           => $bankName,
-            'bank_account_no'     => trim($validated['bank_account_no']),
-            'bank_account_holder' => trim($validated['name']),
-            'activation_token'    => $activationToken,
-            'created_at'          => Carbon::now(),
-        ]);
-
-        $setupUrl = url('/setup-password/' . $activationToken);
-
-        Log::info("SmartClaim: Account activation link generated for {$email} (Expires in 5 mins): {$setupUrl}");
-
-        $pendingUser = (object)[
-            'name'            => trim($validated['name']),
-            'email'           => $email,
-            'bank_name'       => $bankName,
-            'bank_account_no' => trim($validated['bank_account_no']),
-        ];
-
-        $mailable = new AccountActivationMail($pendingUser, $setupUrl);
-        $delivery = \App\Services\EmailDeliveryService::sendMailable($email, $mailable);
-
-        if ($delivery['success']) {
-            return redirect()->route('login')->with('success', "Registration initiated! An activation link has been sent to your email {$email} (valid for 5 minutes). Please check your email to set your password and complete registration.");
-        }
-
-        DB::table('pending_registrations')->where('activation_token', $activationToken)->delete();
-
-        return redirect()->back()->withInput()->withErrors([
-            'email' => 'Failed to deliver activation email: ' . $delivery['message'] . '. Please check your email address and try again.',
-        ]);
+        abort(404);
     }
 
     /**
-     * Display the setup password view when user clicks their activation link.
-     * Enforces the 5-minute validity limit.
+     * Display the setup form for a Manager invitation.
      */
     public function showSetupPassword($token)
     {
         $pending = DB::table('pending_registrations')->where('activation_token', $token)->first();
 
         if (!$pending) {
-            return redirect()->route('register')->withErrors([
-                'loginError' => 'This activation link is invalid or has already been used. Please submit your registration again.',
+            return redirect()->route('login')->withErrors([
+                'loginError' => 'This invitation link is invalid or has already been used. Please ask your Manager for a new invitation.',
             ]);
         }
 
-        // Check if registration token has expired (5 minutes)
-        if (Carbon::parse($pending->created_at)->addMinutes(5)->isPast()) {
+        // Invitation links remain usable for one day to support delayed email and demo handoff.
+        if (Carbon::parse($pending->created_at)->addHours(24)->isPast()) {
             DB::table('pending_registrations')->where('activation_token', $token)->delete();
-            return redirect()->route('register')->withErrors([
-                'loginError' => 'Your activation link has expired (5-minute validity limit). Please register again.',
+            return redirect()->route('login')->withErrors([
+                'loginError' => 'Your invitation link has expired. Please ask your Manager to send a new invitation.',
             ]);
         }
 
         $user = (object)[
             'name'  => $pending->name,
             'email' => $pending->email,
+            'role' => $pending->role ?? 'Staff',
         ];
 
         return view('auth.setup-password', compact('user', 'token'));
@@ -216,25 +145,26 @@ class AuthController extends Controller
     {
         $pending = DB::table('pending_registrations')->where('activation_token', $token)->first();
 
-        if (!$pending || Carbon::parse($pending->created_at)->addMinutes(5)->isPast()) {
+        if (!$pending || Carbon::parse($pending->created_at)->addHours(24)->isPast()) {
             if ($pending) {
                 DB::table('pending_registrations')->where('activation_token', $token)->delete();
             }
-            return redirect()->route('register')->withErrors([
-                'loginError' => 'Your activation link is invalid or has expired (5-minute limit). Please register again.',
+            return redirect()->route('login')->withErrors([
+                'loginError' => 'Your invitation link is invalid or has expired. Please ask your Manager to send a new invitation.',
             ]);
         }
 
         $request->validate([
+            'name' => 'required|string|max:255',
             'password' => 'required|string|min:8|confirmed',
         ]);
 
         // NOW insert the user into the real users table with chosen password and role=Staff
         $user = User::create([
-            'name'                => $pending->name,
+            'name'                => trim($request->input('name')),
             'email'               => $pending->email,
             'password'            => Hash::make($request->password),
-            'role'                => 'Staff',
+            'role'                => in_array($pending->role ?? 'Staff', ['Staff', 'Finance'], true) ? $pending->role : 'Staff',
             'is_active'           => true,
             'bank_name'           => $pending->bank_name,
             'bank_account_no'     => $pending->bank_account_no,
