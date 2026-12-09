@@ -219,6 +219,14 @@
         </div>
     </div>
 
+    <section class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 rounded-2xl border border-indigo-100 bg-indigo-50/60 p-4" aria-label="Live production telemetry">
+        <div><p class="text-[10px] font-bold uppercase tracking-wide text-indigo-700">Live claims processed</p><p class="mt-1 text-xl font-black text-slate-900">{{ number_format($liveTelemetry['claims_processed']) }}</p></div>
+        <div><p class="text-[10px] font-bold uppercase tracking-wide text-indigo-700">Unedited field accuracy</p><p class="mt-1 text-xl font-black text-slate-900">{{ number_format($liveTelemetry['unedited_field_accuracy_rate'], 1) }}%</p></div>
+        <div><p class="text-[10px] font-bold uppercase tracking-wide text-indigo-700">Category corrections</p><p class="mt-1 text-xl font-black text-slate-900">{{ number_format($liveTelemetry['category_corrections']) }}</p></div>
+        <div><p class="text-[10px] font-bold uppercase tracking-wide text-indigo-700">Amount corrections</p><p class="mt-1 text-xl font-black text-slate-900">{{ number_format($liveTelemetry['amount_corrections']) }}</p></div>
+        <p class="sm:col-span-2 lg:col-span-4 text-[10px] text-slate-600">Based on live receipt claims and recorded staff corrections. Learning feedback records: {{ number_format($liveTelemetry['learning_feedback_records']) }}.</p>
+    </section>
+
     <!-- Section 2: Confusion Matrix Grid -->
     <div class="bg-white rounded-3xl border border-slate-200/70 shadow-3xs overflow-hidden">
         <div class="p-5 border-b border-slate-100 flex flex-col sm:flex-row sm:items-center justify-between gap-3 bg-slate-50/50">

@@ -7,6 +7,7 @@
         <h1 class="font-bold text-sm tracking-tight">SmartClaim</h1>
     </div>
     <div class="flex items-center gap-2">
+        @include('layouts.partials.role-badge')
         <div class="lg:hidden">
             <x-system-clock />
         </div>
@@ -37,23 +38,28 @@
         }
     }">
 
-    <div class="px-6 py-5 border-b border-slate-800/80 flex items-center justify-between shrink-0">
-        <div class="flex items-center gap-3">
-            <div
-                class="w-9 h-9 rounded-xl bg-[#00d1b2]/10 border border-[#00d1b2]/20 flex items-center justify-center text-[#00d1b2] shrink-0 shadow-inner">
-                <i class="fa-solid fa-shield text-base"></i>
+    <div class="px-6 py-5 border-b border-slate-800/80 space-y-3 shrink-0">
+        <div class="flex items-center justify-between">
+            <div class="flex items-center gap-3">
+                <div
+                    class="w-9 h-9 rounded-xl bg-[#00d1b2]/10 border border-[#00d1b2]/20 flex items-center justify-center text-[#00d1b2] shrink-0 shadow-inner">
+                    <i class="fa-solid fa-shield text-base"></i>
+                </div>
+                <div>
+                    <h1 class="font-extrabold text-white text-base tracking-tight leading-tight">SmartClaim</h1>
+                    <p class="text-[10px] font-bold text-[#00d1b2] tracking-wider uppercase">Aero Art Finance Portal</p>
+                </div>
             </div>
-            <div>
-                <h1 class="font-extrabold text-white text-base tracking-tight leading-tight">SmartClaim</h1>
-                <p class="text-[10px] font-bold text-[#00d1b2] tracking-wider uppercase">Aero Art Finance Portal</p>
-            </div>
-        </div>
 
-        <button type="button" @click="isMobileSidebarOpen = false"
-            class="lg:hidden w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
-            aria-label="Close navigation menu">
-            <i class="fa-solid fa-xmark text-base"></i>
-        </button>
+            <button type="button" @click="isMobileSidebarOpen = false"
+                class="lg:hidden w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-white hover:bg-slate-800 transition cursor-pointer"
+                aria-label="Close navigation menu">
+                <i class="fa-solid fa-xmark text-base"></i>
+            </button>
+        </div>
+        <div class="flex items-center justify-between gap-2 pt-0.5">
+            @include('layouts.partials.role-badge')
+        </div>
     </div>
 
     <nav class="flex-1 px-4 py-4 space-y-1.5 overflow-y-auto text-xs font-semibold" style="scrollbar-gutter: stable;">

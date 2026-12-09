@@ -39,6 +39,8 @@
                 <i class="fa-solid fa-rotate"></i> Sync Device
             </button>
         </div>
+        <p x-show="pushStatus" x-cloak x-text="pushStatus" role="status" aria-live="polite"
+            class="px-3 py-2 text-[11px] text-slate-600 bg-slate-50 border-b border-slate-100"></p>
 
         <!-- Notifications List -->
         <div class="max-h-80 overflow-y-auto divide-y divide-slate-50 text-xs">
@@ -85,6 +87,7 @@
             isOpen: false,
             unreadCount: 0,
             notifications: [],
+            pushStatus: '',
 
             init() {
                 this.loadNotifications();
@@ -124,17 +127,18 @@
                 });
             },
 
-            // Direct sync with native alert support
             async requestWebPushPermission() {
-                if (!('Notification' in window) || !('serviceWorker' in navigator)) {
-                    alert('Push notifications are not supported on this browser context.');
+                if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+                    this.pushStatus = 'Push notifications are not available in this browser.';
+                    console.warn('Push notifications are not supported in this browser context.');
                     return;
                 }
 
                 try {
                     const permission = await Notification.requestPermission();
                     if (permission !== 'granted') {
-                        alert('Permission not granted: ' + permission);
+                        this.pushStatus = 'Device notification permission was not granted.';
+                        console.warn('Push notification permission was not granted:', permission);
                         return;
                     }
 
@@ -149,7 +153,8 @@
 
                     const vapidPublicKey = "{{ config('webpush.vapid.public_key') ?? env('VAPID_PUBLIC_KEY') }}";
                     if (!vapidPublicKey || vapidPublicKey === '') {
-                        alert('Error: VAPID_PUBLIC_KEY is missing in Laravel config.');
+                        this.pushStatus = 'Device notifications are not configured yet.';
+                        console.warn('Push registration skipped: VAPID public key is missing.');
                         return;
                     }
 
@@ -171,13 +176,14 @@
 
                     const resData = await response.json();
                     if (resData.success) {
-                        alert('BERJAYA: Telefon anda sudah berdaftar untuk notifikasi skrin!');
+                        this.pushStatus = 'This device is ready to receive notifications.';
                     } else {
-                        alert('Gagal daftar ke server: ' + (resData.message || 'Unknown error'));
+                        this.pushStatus = 'Could not register this device for notifications. Please try again later.';
+                        console.warn('Push registration was rejected by the server:', resData.message || 'Unknown error');
                     }
                 } catch (error) {
-                    console.error('Push registration error:', error);
-                    alert('Ralat Pendaftaran Push: ' + error.message);
+                    this.pushStatus = 'Could not register this device for notifications. Please try again later.';
+                    console.warn('Push registration error:', error);
                 }
             }
         };

@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Http;
 use Tests\TestCase;
 use App\Models\User;
 use App\Models\Vehicle;
@@ -15,6 +16,10 @@ class MileageClaimIntegrityTest extends TestCase
 
     public function test_mileage_claim_integrity()
     {
+        config(['services.google.maps_api_key' => 'test-key']);
+        Http::fake(['maps.googleapis.com/*' => Http::response([
+            'rows' => [['elements' => [['status' => 'OK', 'distance' => ['value' => 100000]]]]],
+        ])]);
         $staff = User::factory()->create(['role' => 'Staff', 'is_active' => true]);
         
         $vehicle = Vehicle::create([

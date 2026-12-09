@@ -29,7 +29,10 @@
         'brand_model' => $v->brand_model,
     ])->toArray();
     $personalVehicles = ($currentUser && method_exists($currentUser, 'vehicles'))
-        ? $currentUser->vehicles()->personal()->get()->map(fn($v) => [
+        ? $currentUser->vehicles()->personal()
+            ->where('approval_status', 'Approved')
+            ->whereDate('roadtax_expiry', '>=', now()->toDateString())
+            ->get()->map(fn($v) => [
             'vehicle_id' => $v->vehicle_id,
             'plate_number' => $v->plate_number,
             'brand_model' => $v->brand_model,

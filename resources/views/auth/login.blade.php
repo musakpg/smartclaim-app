@@ -94,7 +94,7 @@
         </form>
 
         <div class="text-center text-xs text-slate-400 font-medium">
-            No Account? <a href="/register" class="text-slate-900 font-bold hover:underline">Register</a>
+            Need an account? Contact your Manager for an invitation.
         </div>
 
         <!-- Quick Demo Access Component -->

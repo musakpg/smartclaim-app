@@ -113,6 +113,23 @@ class Phase1SecurityProtectionTest extends TestCase
         $response->assertStatus(404);
     }
 
+    public function test_serve_file_never_falls_back_to_public_disk()
+    {
+        Storage::fake('private');
+        Storage::fake('public');
+        Storage::disk('public')->put('receipts/legacy.jpg', 'not-private');
+        $staff = User::factory()->create(['role' => 'Staff']);
+        Claim::create([
+            'user_id' => $staff->user_id,
+            'title' => 'Legacy receipt',
+            'amount' => 25,
+            'receipt_image_path' => 'receipts/legacy.jpg',
+            'status' => 'Pending',
+        ]);
+
+        $this->actingAs($staff)->get('/files/receipts/legacy.jpg')->assertNotFound();
+    }
+
     public function test_vehicle_uploads_stored_on_private_disk()
     {
         Storage::fake('private');

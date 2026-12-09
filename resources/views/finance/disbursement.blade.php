@@ -59,27 +59,28 @@
 
 
             <!-- Main Page Content -->
-            <main class="flex-1 w-full px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6 overflow-y-auto pb-28 md:pb-8">
+            <main class="flex-1 w-full min-w-0 px-4 sm:px-6 lg:px-8 py-4 sm:py-6 space-y-6 overflow-y-auto pb-28 md:pb-8">
+                @include('layouts.partials.role-topbar')
 
                 <!-- Title & Actions -->
                 <div class="border-b border-slate-200 pb-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                                        <div>
-                        <div>
+                    <div>
                         <h1 class="text-xl md:text-2xl font-black text-slate-900 tracking-tight">Payment Disbursement Desk</h1>
                         <p class="text-xs md:text-sm text-slate-500">Execute electronic fund reimbursements individually or in batch with automated AI bank slip audit.</p>
                     </div>
-                    <div class="hidden lg:flex items-center gap-3">
-                        <x-system-clock />
-                    </div>
-                </div>
+                    <div class="flex items-center gap-3 shrink-0">
+                        <div class="hidden lg:flex items-center gap-3">
+                            <x-system-clock />
+                        </div>
 
-                    <!-- Dynamic Batch Payout Trigger Button -->
-                    <div x-show="selectedBatchIds.length > 0" x-cloak class="flex items-center gap-2">
-                        <button type="button" @click="isBatchModalOpen = true"
-                            class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer animate-bounce">
-                            <i class="fa-solid fa-money-bill-transfer"></i>
-                            Disburse Batch (<span x-text="selectedBatchIds.length"></span>) — RM <span x-text="totalBatchAmount"></span>
-                        </button>
+                        <!-- Dynamic Batch Payout Trigger Button -->
+                        <div x-show="selectedBatchIds.length > 0" x-cloak class="flex items-center gap-2">
+                            <button type="button" @click="isBatchModalOpen = true"
+                                class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer animate-bounce whitespace-nowrap">
+                                <i class="fa-solid fa-money-bill-transfer"></i>
+                                Disburse Batch (<span x-text="selectedBatchIds.length"></span>) — RM <span x-text="totalBatchAmount"></span>
+                            </button>
+                        </div>
                     </div>
                 </div>
 
@@ -171,15 +172,15 @@
                                                     {{ $claim->user->bank_name ?? 'No Bank' }} — {{ $claim->user->bank_account_no ?? 'Missing' }}
                                                 </span>
                                             </td>
-                                            <td class="p-3.5">
+                                            <td class="p-3.5 whitespace-nowrap">
                                                 <span class="text-sm font-black text-slate-900 font-mono">RM {{ number_format($claim->amount, 2) }}</span>
                                             </td>
-                                            <td class="p-3.5 text-slate-500 font-mono text-[11px]">
+                                            <td class="p-3.5 text-slate-500 font-mono text-[11px] whitespace-nowrap">
                                                 {{ $claim->updated_at->format('d M Y, H:i') }}
                                             </td>
-                                            <td class="p-3.5 text-right" @click.stop>
+                                            <td class="p-3.5 text-right whitespace-nowrap" @click.stop>
                                                 <button type="button" @click="selectedClaim = {{ json_encode($claim->load('user')) }}; isModalOpen = true;"
-                                                    class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-xs transition cursor-pointer flex items-center gap-1.5 ml-auto">
+                                                    class="px-3.5 py-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-xs transition cursor-pointer inline-flex items-center gap-1.5 ml-auto whitespace-nowrap">
                                                     <i class="fa-solid fa-paper-plane text-[10px]"></i> Process Payout
                                                 </button>
                                             </td>
@@ -270,7 +271,7 @@
 
     <!-- 1. Forensic Audit Detail Modal (Dual Resource Layout) -->
     <div x-show="isDetailModalOpen" x-cloak class="fixed inset-0 z-50 flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-xs">
-        <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-4xl w-full shadow-2xl border border-slate-100 space-y-6 max-h-[90vh] overflow-y-auto"
+        <div class="bg-white rounded-3xl p-5 sm:p-6 max-w-5xl w-full shadow-2xl border border-slate-100 space-y-6 max-h-[92vh] overflow-y-auto"
             @click.away="isDetailModalOpen = false">
 
             <template x-if="selectedClaim">
@@ -305,6 +306,28 @@
                                     <span class="font-bold text-slate-800 font-mono text-[11px]" x-text="(selectedClaim.user?.bank_name || 'N/A') + ' ' + (selectedClaim.user?.bank_account_no || '')"></span>
                                 </div>
                             </div>
+
+                            <!-- Policy & Explainable AI Risk Cards -->
+                            <div x-show="selectedClaim.is_policy_violation" x-cloak class="p-4 rounded-2xl border-2 border-amber-300 bg-amber-50 text-amber-950 space-y-1.5 shadow-2xs" role="alert">
+                                <p class="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-amber-900">
+                                    <i class="fa-solid fa-scale-unbalanced-flip text-amber-600"></i> Policy Review Required
+                                </p>
+                                <p class="text-xs leading-relaxed text-amber-900 font-medium" x-text="selectedClaim.policy_violation_reason || 'A policy limit was exceeded. Review the approval record before payment.'"></p>
+                            </div>
+                            <template x-if="selectedClaim.fraud_flags && selectedClaim.fraud_flags.length">
+                                <div class="p-4 rounded-2xl border-2 border-rose-200 bg-rose-50 text-rose-950 space-y-2.5 shadow-2xs">
+                                    <p class="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-rose-900">
+                                        <i class="fa-solid fa-fingerprint text-rose-600"></i> Explainable AI Risk Flags
+                                    </p>
+                                    <div class="space-y-2">
+                                        <template x-for="(flag, index) in selectedClaim.fraud_flags" :key="index">
+                                            <div class="p-2.5 rounded-xl bg-white/80 border border-rose-200/80 text-xs leading-relaxed">
+                                                <strong class="text-rose-900" x-text="flag.title || flag.flag_type"></strong><span>: </span><span class="text-rose-800" x-text="flag.description"></span>
+                                            </div>
+                                        </template>
+                                    </div>
+                                </div>
+                            </template>
 
                             <!-- Cost Breakdown -->
                             <div class="space-y-2">
@@ -347,15 +370,18 @@
                         <div class="space-y-4">
                             <!-- 1. Merchant Receipt -->
                             <div class="space-y-1.5">
-                                <span class="font-bold text-slate-700 uppercase tracking-wider text-[11px] block">
-                                    <i class="fa-solid fa-receipt text-blue-600 mr-1"></i> Original Merchant Receipt
-                                </span>
-                                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-2 max-h-56 overflow-hidden flex items-center justify-center relative group">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-bold text-slate-700 uppercase tracking-wider text-[11px] block">
+                                        <i class="fa-solid fa-receipt text-blue-600 mr-1"></i> Original Merchant Receipt
+                                    </span>
+                                    <span class="text-[10px] font-semibold text-slate-400">Click image to zoom</span>
+                                </div>
+                                <div class="rounded-2xl border border-slate-200 bg-slate-50 p-3 min-h-[200px] max-h-64 overflow-hidden flex items-center justify-center relative group">
                                     <template x-if="selectedClaim.receipt_image_path">
                                         <div class="w-full h-full flex items-center justify-center cursor-zoom-in"
                                             @click="zoomImageUrl = '/files/' + selectedClaim.receipt_image_path; zoomImageTitle = 'Original Merchant Receipt'; isZoomModalOpen = true;">
                                             <img :src="'/files/' + selectedClaim.receipt_image_path" alt="Merchant Receipt"
-                                                class="max-h-52 object-contain rounded-xl transition group-hover:scale-[1.02]">
+                                                class="max-h-56 object-contain rounded-xl transition group-hover:scale-[1.02]">
                                             <div class="absolute inset-0 bg-slate-900/30 opacity-0 group-hover:opacity-100 flex items-center justify-center rounded-2xl transition text-white font-bold gap-1 text-xs backdrop-blur-3xs">
                                                 <i class="fa-solid fa-magnifying-glass-plus"></i> Click to Zoom
                                             </div>
@@ -430,7 +456,7 @@
     <!-- 2. Lightbox Zoom Modal -->
     <div x-show="isZoomModalOpen" x-cloak
         class="fixed inset-0 z-[100] flex items-center justify-center p-4 bg-slate-950/80 backdrop-blur-sm transition-all duration-300">
-        <div class="relative bg-white rounded-3xl p-4 max-w-2xl w-full shadow-2xl flex flex-col max-h-[90vh]"
+        <div class="relative bg-white rounded-3xl p-4 max-w-4xl w-full shadow-2xl flex flex-col max-h-[92vh]"
             @click.away="isZoomModalOpen = false">
             <div class="flex items-center justify-between border-b border-slate-100 pb-3 mb-3">
                 <span class="text-xs font-bold text-slate-700 uppercase tracking-wider flex items-center gap-1.5">
@@ -441,8 +467,8 @@
                     <i class="fa-solid fa-circle-xmark"></i>
                 </button>
             </div>
-            <div class="flex-1 overflow-auto flex items-center justify-center p-2 bg-slate-50 rounded-2xl min-h-0">
-                <img :src="zoomImageUrl" alt="Zoomed Document" class="max-w-full max-h-[75vh] object-contain rounded-xl shadow-xs">
+            <div class="flex-1 overflow-auto flex items-center justify-center p-3 bg-slate-50 rounded-2xl min-h-0">
+                <img :src="zoomImageUrl" alt="Zoomed Document" class="max-w-full max-h-[82vh] object-contain rounded-xl shadow-xs">
             </div>
         </div>
     </div>

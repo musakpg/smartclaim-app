@@ -26,6 +26,40 @@
         </div>
     </div>
 
+    @if(session('activation_url'))
+        <div x-data="{ copied: false }" class="p-4 rounded-2xl border border-emerald-200 bg-emerald-50 text-emerald-950 space-y-3" role="status">
+            <p class="font-bold">{{ session('invitation_status') }}</p>
+            <p class="text-sm">Invitation for {{ session('invited_email') }}. Share this secure link within 24 hours:</p>
+            <div class="flex flex-col sm:flex-row gap-2">
+                <input readonly value="{{ session('activation_url') }}" class="min-w-0 flex-1 rounded-lg border border-emerald-300 bg-white px-3 py-2 text-xs font-mono" aria-label="Activation link">
+                <button type="button" @click="const field = $el.previousElementSibling; field.select(); if (navigator.clipboard?.writeText) { navigator.clipboard.writeText(field.value).then(() => copied = true).catch(() => copied = document.execCommand('copy')); } else { copied = document.execCommand('copy'); }" class="rounded-lg bg-emerald-700 px-4 py-2 text-xs font-bold text-white hover:bg-emerald-800">
+                    <span x-text="copied ? 'Copied' : 'Copy Activation Link'"></span>
+                </button>
+            </div>
+        </div>
+    @endif
+
+    <section class="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
+        <h2 class="text-sm font-black text-slate-900">Invite a team member</h2>
+        <p class="mt-1 text-xs text-slate-500">They will choose their name and password from a secure link. Invitations expire after 24 hours.</p>
+        @if($errors->any())
+            <div class="mt-3 text-xs font-semibold text-rose-700" role="alert">{{ $errors->first() }}</div>
+        @endif
+        <form method="POST" action="{{ route('manager.user_management.invite') }}" class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-[1fr_180px_auto]">
+            @csrf
+            <label class="text-xs font-bold text-slate-700">Email address
+                <input type="email" name="email" required value="{{ old('email') }}" class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm" placeholder="person@example.com">
+            </label>
+            <label class="text-xs font-bold text-slate-700">Role
+                <select name="role" required class="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2 text-sm">
+                    <option value="Staff">Staff</option>
+                    <option value="Finance" @selected(old('role') === 'Finance')>Finance</option>
+                </select>
+            </label>
+            <button type="submit" class="self-end rounded-lg bg-slate-900 px-4 py-2.5 text-xs font-bold text-white hover:bg-slate-700">Send invitation</button>
+        </form>
+    </section>
+
     <!-- User Directory Table -->
     <div class="bg-white rounded-3xl border border-slate-200/60 shadow-xs overflow-hidden min-h-[420px] flex flex-col justify-between">
         <div class="overflow-x-auto flex-1">

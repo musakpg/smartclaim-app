@@ -3,6 +3,7 @@
 /public/build
 /public/hot
 /public/storage
+/test_receipt/
 /storage/*.key
 /vendor
 .env

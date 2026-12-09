@@ -16,49 +16,53 @@ class RegistrationAndPasswordRecoveryTest extends TestCase
 {
     use RefreshDatabase;
 
-    public function test_staff_can_view_registration_page()
+    public function test_public_registration_routes_are_disabled()
     {
-        $response = $this->get('/register');
-        $response->assertStatus(200);
-        $response->assertSee('STAFF REGISTRATION');
+        $this->get('/register')->assertNotFound();
+        $this->post('/register', [])->assertNotFound();
     }
 
-    public function test_staff_can_register_and_receives_activation_email()
+    public function test_manager_can_invite_staff_and_receives_copyable_activation_link()
     {
         Mail::fake();
-
-        $payload = [
-            'name'            => 'Noraini binti Kassim',
-            'email'           => 'noraini@aeroart.com',
-            'bank_name'       => 'Maybank',
-            'bank_account_no' => '164012345678',
-        ];
-
-        $response = $this->post('/register', $payload);
-
-        $response->assertRedirect('/');
-        $response->assertSessionHas('success');
-
-        // Ensure user is NOT created in users table yet
-        $this->assertDatabaseMissing('users', [
+        $manager = User::factory()->create(['role' => 'Manager']);
+        $response = $this->actingAs($manager)->post(route('manager.user_management.invite'), [
             'email' => 'noraini@aeroart.com',
+            'role' => 'Staff',
         ]);
 
-        // Ensure record is saved in pending_registrations table
+        $response->assertRedirect(route('manager.user_management'));
+        $response->assertSessionHas('activation_url');
         $this->assertDatabaseHas('pending_registrations', [
-            'name'            => 'Noraini binti Kassim',
-            'email'           => 'noraini@aeroart.com',
-            'bank_name'       => 'Maybank',
-            'bank_account_no' => '164012345678',
+            'email' => 'noraini@aeroart.com',
+            'role' => 'Staff',
         ]);
 
         $pending = DB::table('pending_registrations')->where('email', 'noraini@aeroart.com')->first();
         $this->assertNotEmpty($pending->activation_token);
-
         Mail::assertSent(AccountActivationMail::class, function ($mail) use ($pending) {
-            return $mail->user->email === $pending->email &&
-                   str_contains($mail->setupUrl, $pending->activation_token);
+            return $mail->hasTo($pending->email) && str_contains($mail->setupUrl, $pending->activation_token);
         });
+    }
+
+    public function test_manager_invitation_assigns_finance_role_at_activation()
+    {
+        Mail::fake();
+        $manager = User::factory()->create(['role' => 'Manager']);
+        $this->actingAs($manager)->post(route('manager.user_management.invite'), [
+            'email' => 'finance.invited@aeroart.com',
+            'role' => 'Finance',
+        ])->assertSessionHas('activation_url');
+
+        $pending = DB::table('pending_registrations')->where('email', 'finance.invited@aeroart.com')->first();
+        $this->assertNotNull($pending);
+        $this->post('/setup-password/' . $pending->activation_token, [
+            'name' => 'Finance Invite',
+            'password' => 'StrongPassword123!',
+            'password_confirmation' => 'StrongPassword123!',
+        ])->assertRedirect(route('login'));
+
+        $this->assertDatabaseHas('users', ['email' => 'finance.invited@aeroart.com', 'role' => 'Finance']);
     }
 
     public function test_staff_can_setup_password_and_activate_account()
@@ -79,6 +83,7 @@ class RegistrationAndPasswordRecoveryTest extends TestCase
         $viewResponse->assertSee('ACTIVATE YOUR ACCOUNT');
 
         $postResponse = $this->post('/setup-password/' . $token, [
+            'name' => 'Noraini binti Kassim',
             'password'              => 'StrongPassword123!',
             'password_confirmation' => 'StrongPassword123!',
         ]);
@@ -112,11 +117,11 @@ class RegistrationAndPasswordRecoveryTest extends TestCase
             'bank_account_no'     => '8001234567',
             'bank_account_holder' => 'Late User',
             'activation_token'    => $token,
-            'created_at'          => Carbon::now()->subMinutes(6), // Over 5 minutes ago
+            'created_at'          => Carbon::now()->subHours(25),
         ]);
 
         $response = $this->get('/setup-password/' . $token);
-        $response->assertRedirect('/register');
+        $response->assertRedirect('/');
         $response->assertSessionHasErrors(['loginError']);
 
         // Assert cleaned up

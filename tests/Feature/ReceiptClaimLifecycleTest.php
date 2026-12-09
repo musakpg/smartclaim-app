@@ -7,6 +7,7 @@ use Illuminate\Http\UploadedFile;
 use Tests\TestCase;
 use App\Models\User;
 use App\Models\Claim;
+use Illuminate\Support\Facades\Storage;
 
 class ReceiptClaimLifecycleTest extends TestCase
 {
@@ -67,5 +68,39 @@ class ReceiptClaimLifecycleTest extends TestCase
         
         $this->assertEquals('Reimbursed', $claim->fresh()->status);
         $this->assertNotNull($claim->fresh()->payment_proof_path);
+    }
+
+    public function test_duplicate_receipt_is_rejected_with_bilingual_claim_reference()
+    {
+        Storage::fake('private');
+        $staff = User::factory()->create(['role' => 'Staff']);
+        $receipt = UploadedFile::fake()->image('duplicate.jpg');
+        $hash = hash_file('sha256', $receipt->getRealPath());
+        $existing = Claim::create([
+            'user_id' => $staff->user_id,
+            'title' => 'Earlier receipt',
+            'claim_type' => 'Receipt',
+            'amount' => 42,
+            'merchant_name' => 'Test shop',
+            'receipt_image_hash' => $hash,
+            'status' => 'Pending',
+        ]);
+
+        $response = $this->actingAs($staff)->from('/claims/create')->post('/claims/store', [
+            'claim_type' => 'Receipt',
+            'title' => 'Repeated receipt',
+            'amount' => 42,
+            'merchant_name' => 'Test shop',
+            'category' => 'Office Supplies',
+            'receipt' => $receipt,
+            'payment_method' => 'Cash',
+            'transaction_date' => now()->format('Y-m-d'),
+            'business_purpose' => 'Office supplies',
+        ]);
+
+        $response->assertRedirect('/claims/create')->assertSessionHasErrors('duplicate');
+        $this->assertStringContainsString('CLM-' . $existing->claim_id, session('errors')->first('duplicate'));
+        $this->assertStringContainsString('Resit pendua', session('errors')->first('duplicate'));
+        $this->assertSame(1, Claim::count());
     }
 }

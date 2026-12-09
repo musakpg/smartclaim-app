@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Claim;
+use App\Models\CashAdvance;
 use App\Services\NotificationService;
 use App\Services\ReceiptOcrService;
 use Carbon\Carbon;
@@ -89,7 +90,12 @@ class DisbursementController extends Controller
             $cleanRef = null;
 
             if ($settlementMethod === 'contra') {
-                $advance = $claim->user->activeCashAdvance;
+                $advance = CashAdvance::where('user_id', $claim->user_id)
+                    ->whereIn('status', ['DISBURSED_ACTIVE', 'PARTIALLY_RECONCILED'])
+                    ->where('remaining_balance', '>', 0)
+                    ->orderByDesc('advance_id')
+                    ->lockForUpdate()
+                    ->first();
                 if (!$advance) {
                     return redirect()->back()->withErrors(['error' => 'No active cash advance found for contra settlement.']);
                 }
