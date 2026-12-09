@@ -53,6 +53,7 @@
 ## 4. Phase 5 Live Deployment Gate
 
 - Phase 5 code was pushed to GitHub `main` in commit `f99ebf0` (including implementation commit `dca0a21`).
-- `GET https://smartclaim-8e6v.onrender.com/register` continued to return `200` on repeated checks between approximately 11:36 and 11:45 +08:00 on 2026-12-09. The required `404` signal has not been observed, so the new Render build is not confirmed active.
+- `GET https://smartclaim-8e6v.onrender.com/register` continued to return `200` on repeated checks between approximately 11:36 and 11:49 +08:00 on 2026-12-09, including after a follow-up push. The required `404` signal has not been observed, so the new Render build is not confirmed active.
 - Live authenticated simulation, any live writes, and live clean-state cleanup have **not** started. Those steps remain gated on the deployment check, and the live TiDB database has not been modified.
 - Phase 5 local implementations (non-blocking notification status and reactive distance progress state) passed local `view:cache` and full tests: 92 tests, 533 assertions.
+- Render deployment status could not be inspected because no Render API key or saved dashboard login was available; the secure API-key request was skipped. No live QA or cleanup was attempted.
