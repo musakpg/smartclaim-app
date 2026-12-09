@@ -2,6 +2,13 @@
 
 use Illuminate\Support\Str;
 
+$mysqlHost = env('DB_HOST', '127.0.0.1');
+$mysqlSslCa = env('MYSQL_ATTR_SSL_CA');
+$isLocalMysqlHost = in_array(strtolower($mysqlHost), ['127.0.0.1', 'localhost', '::1'], true);
+$mysqlSslCaPath = $mysqlSslCa && file_exists($mysqlSslCa)
+    ? $mysqlSslCa
+    : ((!$isLocalMysqlHost && file_exists(base_path('isrgrootx1.pem'))) ? base_path('isrgrootx1.pem') : null);
+
 return [
 
     /*
@@ -46,7 +53,7 @@ return [
 'mysql' => [
     'driver' => 'mysql',
     'url' => env('DATABASE_URL'),
-    'host' => env('DB_HOST', '127.0.0.1'),
+    'host' => $mysqlHost,
     'port' => env('DB_PORT', '3306'),
     'database' => env('DB_DATABASE', 'forge'),
     'username' => env('DB_USERNAME', 'forge'),
@@ -59,10 +66,11 @@ return [
     'strict' => true,
     'engine' => null,
     'options' => extension_loaded('pdo_mysql') ? array_filter([
-        // Gunakan laluan sijil CA dari fail .env jika wujud
-        PDO::MYSQL_ATTR_SSL_CA => (env('MYSQL_ATTR_SSL_CA') && file_exists(env('MYSQL_ATTR_SSL_CA'))) ? env('MYSQL_ATTR_SSL_CA') : (file_exists(base_path('isrgrootx1.pem')) ? base_path('isrgrootx1.pem') : env('MYSQL_ATTR_SSL_CA')),
-        PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => false,
-    ]) : [],
+        // Local Laragon MySQL normally has no TLS. Use an explicit CA when configured,
+        // or the bundled production CA only for non-local MySQL hosts.
+        PDO::MYSQL_ATTR_SSL_CA => $mysqlSslCaPath,
+        PDO::MYSQL_ATTR_SSL_VERIFY_SERVER_CERT => $mysqlSslCaPath ? false : null,
+    ], static fn ($value) => $value !== null) : [],
 ],
 
         'pgsql' => [
