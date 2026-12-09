@@ -65,21 +65,27 @@ class AuthController extends Controller
             $request->session()->regenerate();
 
             $normalizedRole = strtolower(trim($user->role ?? ''));
+            $defaultDashboard = match ($normalizedRole) {
+                'manager' => route('manager.dashboard'),
+                'finance', 'fin' => route('finance.dashboard'),
+                default => route('dashboard'),
+            };
+            $redirectTarget = $this->safePostLoginTarget($request, $defaultDashboard);
 
             // TIER 1 EXECUTIVE GATEWAY: Redirects authenticated users matching the Manager role pattern
             if ($normalizedRole === 'manager') {
-                return redirect()->intended(route('manager.dashboard'))
+                return redirect()->to($redirectTarget)
                     ->with('success', 'Executive management session initialized. Welcome back, Manager!');
             }
 
             // TIER 2 FINANCE GATEWAY: Matches shortened or standard role mappings for Finance accounts
             if ($normalizedRole === 'finance' || $normalizedRole === 'fin') {
-                return redirect()->intended(route('finance.dashboard'))
+                return redirect()->to($redirectTarget)
                     ->with('success', 'Finance portal active. Welcome back, Auditor Officer!');
             }
 
             // Default fallback routing handler for standard Aero Art staff accounts
-            return redirect()->intended(route('dashboard'))
+            return redirect()->to($redirectTarget)
                 ->with('success', 'Authentication handshake verified. Welcome back, ' . $user->name . '!');
         }
 
@@ -324,5 +330,34 @@ class AuthController extends Controller
 
         return redirect()->route('login')
             ->with('success', 'Session terminated successfully. Securely logged out.');
+    }
+
+    /**
+     * Consume Laravel's intended URL only when it is a same-host HTML page.
+     * API endpoints must never become the post-login destination.
+     */
+    private function safePostLoginTarget(Request $request, string $fallback): string
+    {
+        $intended = $request->session()->pull('url.intended');
+        if (!is_string($intended) || trim($intended) === '') {
+            return $fallback;
+        }
+
+        $parts = parse_url($intended);
+        if ($parts === false) {
+            return $fallback;
+        }
+
+        $host = strtolower((string) ($parts['host'] ?? ''));
+        if ($host !== '' && $host !== strtolower($request->getHost())) {
+            return $fallback;
+        }
+
+        $path = strtolower((string) ($parts['path'] ?? ''));
+        if ($path === '' || $path === '/api' || str_starts_with($path, '/api/')) {
+            return $fallback;
+        }
+
+        return $intended;
     }
 }

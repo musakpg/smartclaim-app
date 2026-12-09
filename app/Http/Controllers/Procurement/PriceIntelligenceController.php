@@ -14,6 +14,8 @@ class PriceIntelligenceController extends Controller
     public function priceIntelligenceIndex(Request $request)
     {
         $search = $request->input('search');
+        $search = is_string($search) ? mb_substr(trim($search), 0, 100) : '';
+        $isDemo = (bool) (auth()->user()->is_demo ?? false);
 
         $itemsQuery = DB::table('claim_items')
             ->join('claims', 'claim_items.claim_id', '=', 'claims.claim_id')
@@ -26,8 +28,11 @@ class PriceIntelligenceController extends Controller
                 DB::raw('COUNT(*) as purchase_count'),
                 DB::raw('MAX(claims.transaction_date) as last_purchased_date')
             )
+            ->where('claims.claim_type', 'Receipt')
+            ->whereIn('claims.status', ['Approved', 'Reimbursed'])
+            ->where('claims.is_demo', $isDemo)
             ->whereNotNull('claims.merchant_name')
-            ->when($search, fn($q) => $q->where('claim_items.item_name', 'like', "%{$search}%"))
+            ->when($search !== '', fn($q) => $q->where('claim_items.item_name', 'like', "%{$search}%"))
             ->groupBy('claim_items.item_name', 'claims.merchant_name')
             ->orderBy('claim_items.item_name')
             ->get();
@@ -57,7 +62,11 @@ class PriceIntelligenceController extends Controller
         }
 
         $topFrequentItems = DB::table('claim_items')
+            ->join('claims', 'claim_items.claim_id', '=', 'claims.claim_id')
             ->select('item_name', DB::raw('SUM(quantity) as total_qty'), DB::raw('SUM(subtotal) as total_spend'))
+            ->where('claims.claim_type', 'Receipt')
+            ->whereIn('claims.status', ['Approved', 'Reimbursed'])
+            ->where('claims.is_demo', $isDemo)
             ->groupBy('item_name')
             ->orderByDesc('total_qty')
             ->take(5)

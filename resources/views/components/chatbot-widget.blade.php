@@ -9,7 +9,31 @@
         'finance', 'fin' => 'Finance Auditor',
         default => 'Staff Assistant',
     };
-    $activeModel = config('services.gemini.model', 'gemini-3.8-flash');
+    $launcherAccent = match ($role) {
+        'manager' => 'bg-indigo-600 hover:bg-indigo-700 focus:ring-indigo-300 border-indigo-700/20',
+        'finance', 'fin' => 'bg-emerald-600 hover:bg-emerald-700 focus:ring-emerald-300 border-emerald-700/20',
+        default => 'bg-blue-600 hover:bg-blue-700 focus:ring-blue-300 border-blue-700/20',
+    };
+    $rolePillClass = match ($role) {
+        'manager' => 'bg-indigo-50 text-indigo-700 border-indigo-200/80',
+        'finance', 'fin' => 'bg-emerald-50 text-emerald-700 border-emerald-200/80',
+        default => 'bg-blue-50 text-blue-700 border-blue-200/80',
+    };
+    $roleIconBoxClass = match ($role) {
+        'manager' => 'bg-indigo-600 text-white',
+        'finance', 'fin' => 'bg-emerald-600 text-white',
+        default => 'bg-blue-600 text-white',
+    };
+    $roleBubbleClass = match ($role) {
+        'manager' => 'bg-indigo-600 text-white',
+        'finance', 'fin' => 'bg-emerald-600 text-white',
+        default => 'bg-blue-600 text-white',
+    };
+    $roleChipHoverClass = match ($role) {
+        'manager' => 'hover:border-indigo-300 hover:bg-indigo-50/70 hover:text-indigo-700',
+        'finance', 'fin' => 'hover:border-emerald-300 hover:bg-emerald-50/70 hover:text-emerald-700',
+        default => 'hover:border-blue-300 hover:bg-blue-50/70 hover:text-blue-700',
+    };
 
     $categories = \App\Models\Category::where('is_active', true)->orderBy('name')->pluck('name')->toArray();
     if (empty($categories)) {
@@ -119,24 +143,30 @@
         }
     </style>
 
-    <!-- Floating Action Button (FAB) - Utilitarian & Solid Minimalist Design -->
-    <div class="fixed bottom-20 right-4 sm:bottom-6 sm:right-6 z-40">
+    <!-- Floating Action Button (FAB) - 48px Brand-Matched Launcher -->
+    <div class="fixed bottom-20 right-4 lg:bottom-6 lg:right-6 z-40">
         <button 
             type="button"
             @click="toggleOpen()"
-            class="group relative flex items-center justify-center w-13 h-13 rounded-full bg-slate-900 hover:bg-slate-800 text-white dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 shadow-lg border border-slate-800 dark:border-slate-200 hover:scale-105 active:scale-95 transition-all duration-200 focus:outline-none focus:ring-2 focus:ring-slate-400 dark:focus:ring-slate-600"
-            :class="{ 'rotate-90': isOpen }"
+            class="group relative flex items-center justify-center w-12 h-12 rounded-full {{ $launcherAccent }} text-white shadow-lg border hover:scale-105 active:scale-95 transition-all duration-200 focus:outline-none focus:ring-2 cursor-pointer"
             aria-label="SmartClaim Assistant"
             title="SmartClaim Assistant"
         >
-            <!-- Chat icon when closed -->
-            <span x-show="!isOpen" class="flex items-center justify-center transition-transform duration-200">
-                <i class="fa-regular fa-comment-dots text-lg"></i>
+            <!-- Clean white chat SVG when closed -->
+            <span x-show="!isOpen" class="flex items-center justify-center">
+                <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    <path d="M8 9h8"></path>
+                    <path d="M8 13h5"></path>
+                </svg>
             </span>
 
-            <!-- Close icon when open -->
-            <span x-show="isOpen" x-cloak class="flex items-center justify-center transition-transform duration-200">
-                <i class="fa-solid fa-xmark text-xl"></i>
+            <!-- Clean white close SVG when open -->
+            <span x-show="isOpen" x-cloak class="flex items-center justify-center">
+                <svg class="w-5 h-5 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="M18 6 6 18"></path>
+                    <path d="m6 6 12 12"></path>
+                </svg>
             </span>
 
             <!-- Minimalist Unread Badge -->
@@ -147,15 +177,15 @@
                 class="absolute -top-1 -right-1 flex items-center justify-center min-w-4.5 h-4.5 px-1 rounded-full bg-rose-500 text-white text-[10px] font-semibold shadow-sm"
             ></span>
 
-            <!-- Active Status Ping Dot -->
+            <!-- Active Status Dot -->
             <span 
                 x-show="!isOpen && unreadCount === 0" 
-                class="absolute top-0.5 right-0.5 w-2.5 h-2.5 rounded-full bg-emerald-500 ring-2 ring-white dark:ring-slate-900"
+                class="absolute top-0 right-0 w-2.5 h-2.5 rounded-full bg-emerald-400 ring-2 ring-white"
             ></span>
         </button>
     </div>
 
-    <!-- Chat Modal Window Drawer (Stripe / Linear Utilitarian Styling) -->
+    <!-- Chat Modal Window Drawer (Clean White / Light-Slate Enterprise Surface) -->
     <div 
         x-show="isOpen"
         x-cloak
@@ -166,37 +196,37 @@
         x-transition:leave-start="opacity-100 translate-y-0 scale-100"
         x-transition:leave-end="opacity-0 translate-y-4 scale-98"
         @keydown.escape.window="closeChat()"
-        class="fixed bottom-20 left-3 right-3 sm:left-auto sm:right-6 sm:bottom-22 z-50 w-auto sm:w-[420px] max-h-[82vh] h-[580px] flex flex-col bg-white dark:bg-slate-950 rounded-2xl shadow-2xl border border-slate-200 dark:border-slate-800 overflow-hidden"
+        class="fixed bottom-[8.5rem] left-3 right-3 sm:left-auto sm:right-6 lg:bottom-20 z-50 w-auto sm:w-[400px] max-h-[76vh] h-[560px] flex flex-col bg-white rounded-2xl shadow-2xl border border-slate-200 overflow-hidden"
     >
-        <!-- Clean Slate Header Bar -->
-        <div class="px-4 py-3 bg-slate-900 dark:bg-slate-950 text-white flex items-center justify-between shrink-0 border-b border-slate-800">
-            <div class="flex items-center space-x-2.5">
-                <div class="w-7 h-7 rounded-lg bg-slate-800 border border-slate-700/80 flex items-center justify-center text-slate-300">
-                    <i class="fa-solid fa-bolt-lightning text-xs"></i>
+        <!-- Clean Enterprise Light Header Bar -->
+        <div class="px-4 py-3 bg-white text-slate-900 flex items-center justify-between shrink-0 border-b border-slate-200">
+            <div class="flex items-center space-x-2.5 min-w-0">
+                <div class="w-8 h-8 rounded-xl {{ $roleIconBoxClass }} flex items-center justify-center shrink-0 shadow-xs">
+                    <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"></path>
+                    </svg>
                 </div>
-                <div>
-                    <div class="flex items-center space-x-2">
-                        <h3 class="text-xs font-semibold tracking-tight text-white">SmartClaim Assistant</h3>
-                        <!-- Role Badge in soft muted tones -->
-                        <span class="text-[9px] font-medium tracking-wide uppercase px-1.5 py-0.5 rounded bg-slate-800/80 text-slate-300 border border-slate-700/60">
+                <div class="min-w-0">
+                    <div class="flex items-center gap-2 flex-wrap">
+                        <h3 class="text-xs font-bold tracking-tight text-slate-900 truncate">SmartClaim Assistant</h3>
+                        <span class="text-[9px] font-bold tracking-wide uppercase px-1.5 py-0.5 rounded-md border {{ $rolePillClass }} shrink-0">
                             {{ $roleBadge }}
                         </span>
                     </div>
-                    <!-- Dynamic Model Tag with Green Indicator -->
-                    <p class="text-[10px] text-slate-400 flex items-center gap-1.5 mt-0.5 font-mono">
-                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse inline-block"></span>
-                        <span>{{ $activeModel }}</span>
+                    <p class="text-[10px] text-slate-500 flex items-center gap-1.5 mt-0.5">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-500 inline-block"></span>
+                        <span>Ready to assist</span>
                     </p>
                 </div>
             </div>
 
-            <div class="flex items-center space-x-1">
+            <div class="flex items-center space-x-1 shrink-0">
                 <!-- Reset Chat -->
                 <button 
                     type="button" 
                     @click="resetChat()" 
                     title="Reset Session"
-                    class="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors focus:outline-none"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none cursor-pointer"
                     aria-label="Reset Conversation"
                 >
                     <i class="fa-solid fa-arrow-rotate-right text-xs"></i>
@@ -207,7 +237,7 @@
                     type="button" 
                     @click="closeChat()" 
                     title="Close"
-                    class="p-1.5 rounded-md text-slate-400 hover:text-white hover:bg-slate-800 transition-colors focus:outline-none"
+                    class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none cursor-pointer"
                     aria-label="Close Chat"
                 >
                     <i class="fa-solid fa-xmark text-sm"></i>
@@ -218,7 +248,7 @@
         <!-- Conversation Scroll Area with Minimalist Scrollbar -->
         <div 
             x-ref="chatScroll" 
-            class="smartclaim-chat-scroll flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/50 dark:bg-slate-950/60 scroll-smooth"
+            class="smartclaim-chat-scroll flex-1 overflow-y-auto p-3.5 space-y-3 bg-slate-50/70 scroll-smooth"
         >
             <!-- Message Items Feed -->
             <template x-for="(msg, index) in messages" :key="msg.id || index">
@@ -226,7 +256,7 @@
                     <!-- User Message Bubble (Right Aligned) -->
                     <template x-if="msg.sender === 'user'">
                         <div class="flex flex-col items-end space-y-1">
-                            <div class="max-w-[85%] rounded-2xl rounded-tr-sm bg-slate-900 dark:bg-blue-600 text-white py-2 px-3 shadow-2xs text-xs sm:text-[13px] leading-normal">
+                            <div class="max-w-[85%] rounded-2xl rounded-tr-sm {{ $roleBubbleClass }} py-2 px-3 shadow-2xs text-xs sm:text-[13px] leading-normal">
                                 <!-- Uploaded Image Thumbnail Preview -->
                                 <template x-if="msg.image_preview">
                                     <div class="mb-1.5 rounded-lg overflow-hidden border border-white/20 bg-black/10">
@@ -235,22 +265,22 @@
                                 </template>
                                 <div class="leading-normal" x-html="formatMarkdown(msg.text)"></div>
                             </div>
-                            <span class="text-[10px] text-slate-400 dark:text-slate-500 pr-1 font-mono" x-text="msg.timestamp"></span>
+                            <span class="text-[10px] text-slate-400 pr-1 font-mono" x-text="msg.timestamp"></span>
                         </div>
                     </template>
 
                     <!-- Assistant Message Bubble (Left Aligned) -->
                     <template x-if="msg.sender === 'bot'">
                         <div class="flex items-start space-x-2">
-                            <div class="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 mt-0.5 text-[11px] font-semibold border border-slate-300/40 dark:border-slate-700/50">
-                                <i class="fa-solid fa-microchip"></i>
+                            <div class="w-6 h-6 rounded-lg bg-white text-slate-600 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-semibold border border-slate-200 shadow-2xs">
+                                <i class="fa-solid fa-headset"></i>
                             </div>
                             <div class="flex flex-col items-start space-y-1 max-w-[88%]">
                                 <div 
-                                    class="rounded-2xl rounded-tl-sm py-2 px-3 text-xs sm:text-[13px] shadow-2xs border leading-normal w-full"
+                                    class="rounded-2xl rounded-tl-sm py-2.5 px-3 text-xs sm:text-[13px] shadow-2xs border leading-normal w-full"
                                     :class="msg.is_error 
-                                        ? 'bg-rose-50 dark:bg-rose-950/40 text-rose-800 dark:text-rose-200 border-rose-200 dark:border-rose-800/80' 
-                                        : 'bg-slate-100 dark:bg-slate-800/80 text-slate-800 dark:text-slate-200 border-slate-200/60 dark:border-slate-700/60'"
+                                        ? 'bg-rose-50 text-rose-800 border-rose-200'
+                                        : 'bg-white text-slate-800 border-slate-200/80'"
                                 >
                                     <div class="leading-normal" x-html="formatMarkdown(msg.text)"></div>
 
@@ -339,7 +369,7 @@
                                                     <button 
                                                         type="button" 
                                                         disabled 
-                                                        class="w-full py-2 px-3 rounded-lg bg-emerald-900/40 text-emerald-300/60 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-not-allowed border border-emerald-800/40 opacity-75"
+                                                        class="w-full py-2 px-3 rounded-lg bg-slate-100 text-slate-400 text-xs font-semibold flex items-center justify-center gap-1.5 cursor-not-allowed border border-slate-200"
                                                     >
                                                         <i class="fa-solid fa-lock text-[11px]"></i>
                                                         <span>Upload proof to proceed</span>
@@ -365,7 +395,7 @@
                                                 <button 
                                                     type="button" 
                                                     @click="openEditModal(msg.text)" 
-                                                    class="w-full py-1.5 px-3 rounded-lg bg-slate-900/80 hover:bg-slate-800 text-slate-200 text-xs font-medium border border-slate-700/80 flex items-center justify-center gap-1.5 cursor-pointer transition shadow-2xs"
+                                                    class="w-full py-1.5 px-3 rounded-lg bg-white hover:bg-slate-50 text-slate-700 text-xs font-medium border border-slate-200 flex items-center justify-center gap-1.5 cursor-pointer transition shadow-2xs"
                                                 >
                                                     <i class="fa-solid fa-pen text-[10px]"></i>
                                                     <span>Edit Journey Details</span>
@@ -438,16 +468,16 @@
                                                 type="button" 
                                                 @click="sendQuickPrompt(actionItem)"
                                                 :disabled="isLoading"
-                                                class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white dark:bg-slate-900 text-slate-800 dark:text-slate-200 border border-slate-200/90 dark:border-slate-800 hover:border-indigo-400 dark:hover:border-indigo-500 hover:bg-indigo-50/50 dark:hover:bg-indigo-950/30 transition shadow-2xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40 group"
+                                                class="text-[11px] font-medium px-2.5 py-1 rounded-full bg-white text-slate-700 border border-slate-200 {{ $roleChipHoverClass }} transition shadow-2xs flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
                                             >
-                                                <i class="fa-solid fa-bolt text-[10px] text-indigo-500 dark:text-indigo-400 group-hover:scale-110 transition-transform"></i>
+                                                <i class="fa-solid fa-chevron-right text-[9px] opacity-70"></i>
                                                 <span x-text="actionItem"></span>
                                             </button>
                                         </template>
                                     </div>
                                 </template>
 
-                                <span class="text-[10px] text-slate-400 dark:text-slate-500 pl-1 font-mono" x-text="msg.timestamp"></span>
+                                <span class="text-[10px] text-slate-400 pl-1 font-mono" x-text="msg.timestamp"></span>
                             </div>
                         </div>
                     </template>
@@ -456,26 +486,26 @@
 
             <!-- Loading Thinking State -->
             <div x-show="isLoading" x-cloak class="flex items-start space-x-2">
-                <div class="w-6 h-6 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 mt-0.5 text-[11px] border border-slate-300/40 dark:border-slate-700/50">
-                    <i class="fa-solid fa-microchip"></i>
+                <div class="w-6 h-6 rounded-lg bg-white text-slate-600 flex items-center justify-center shrink-0 mt-0.5 text-[10px] border border-slate-200 shadow-2xs">
+                    <i class="fa-solid fa-headset"></i>
                 </div>
-                <div class="rounded-2xl rounded-tl-sm px-3 py-2 bg-slate-100 dark:bg-slate-800/80 border border-slate-200/60 dark:border-slate-700/60 shadow-2xs flex items-center space-x-1.5">
-                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 animate-bounce [animation-delay:-0.3s]"></span>
-                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 animate-bounce [animation-delay:-0.15s]"></span>
-                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 dark:bg-slate-500 animate-bounce"></span>
+                <div class="rounded-2xl rounded-tl-sm px-3 py-2.5 bg-white border border-slate-200/80 shadow-2xs flex items-center space-x-1.5">
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:-0.3s]"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce [animation-delay:-0.15s]"></span>
+                    <span class="w-1.5 h-1.5 rounded-full bg-slate-400 animate-bounce"></span>
                 </div>
             </div>
 
-            <!-- Role-Specific Quick Suggestion Chips (Minimalist Border Buttons) -->
+            <!-- Role-Specific Quick Suggestion Chips -->
             <template x-if="messages.length <= 1">
-                <div class="pt-2 flex flex-wrap gap-1.5">
+                <div class="pt-1.5 flex flex-wrap gap-1.5">
                     <template x-for="chip in quickChips" :key="chip.label">
                         <button 
                             type="button"
                             @click="sendQuickPrompt(chip.prompt)"
-                            class="text-[11px] font-medium px-2.5 py-1 rounded-md bg-white dark:bg-slate-900 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-800 hover:border-slate-400 dark:hover:border-slate-600 transition-colors shadow-2xs flex items-center gap-1.5"
+                            class="text-[11px] font-medium px-2.5 py-1.5 rounded-lg bg-white text-slate-700 border border-slate-200 {{ $roleChipHoverClass }} transition-colors shadow-2xs flex items-center gap-1.5 cursor-pointer"
                         >
-                            <i :class="chip.icon" class="text-slate-400 dark:text-slate-500 text-[10px]"></i>
+                            <i :class="chip.icon" class="text-slate-400 text-[10px]"></i>
                             <span x-text="chip.label"></span>
                         </button>
                     </template>
@@ -485,20 +515,20 @@
 
         <!-- Receipt Image Preview Chip (if selected) -->
         <template x-if="selectedFile">
-            <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between text-xs">
+            <div class="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
                 <div class="flex items-center space-x-2 truncate">
                     <template x-if="imagePreview">
-                        <img :src="imagePreview" alt="Attachment" class="w-7 h-7 rounded object-cover border border-slate-200 dark:border-slate-700 shrink-0" />
+                        <img :src="imagePreview" alt="Attachment" class="w-7 h-7 rounded object-cover border border-slate-200 shrink-0" />
                     </template>
                     <div class="truncate">
-                        <p class="font-medium text-slate-800 dark:text-slate-200 truncate text-[11px]" x-text="selectedFile.name"></p>
+                        <p class="font-medium text-slate-800 truncate text-[11px]" x-text="selectedFile.name"></p>
                         <p class="text-[9px] text-slate-400 font-mono" x-text="(selectedFile.size / 1024).toFixed(1) + ' KB'"></p>
                     </div>
                 </div>
                 <button 
                     type="button" 
                     @click="removeSelectedFile()" 
-                    class="p-1 rounded text-slate-400 hover:text-rose-500 transition-colors"
+                    class="p-1 rounded text-slate-400 hover:text-rose-500 transition-colors cursor-pointer"
                     title="Remove receipt"
                 >
                     <i class="fa-solid fa-xmark text-xs"></i>
@@ -507,7 +537,7 @@
         </template>
 
         <!-- Message Input Footer -->
-        <div class="p-3 bg-white dark:bg-slate-950 border-t border-slate-200 dark:border-slate-800 shrink-0">
+        <div class="p-3 bg-white border-t border-slate-200 shrink-0">
             <form @submit.prevent="sendMessage()" class="flex items-end space-x-2">
                 <!-- Hidden Receipt File Input -->
                 <input 
@@ -523,7 +553,7 @@
                     type="button" 
                     @click="$refs.fileInput.click()" 
                     title="Attach Receipt (Image / PDF)"
-                    class="p-2 rounded-xl text-slate-400 hover:text-slate-700 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-900 transition-colors focus:outline-none shrink-0 cursor-pointer"
+                    class="p-2 rounded-xl text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none shrink-0 cursor-pointer"
                     aria-label="Attach Receipt"
                 >
                     <i class="fa-solid fa-paperclip text-sm"></i>
@@ -538,7 +568,7 @@
                         @keydown.enter.prevent="if (!$event.shiftKey) { sendMessage(); resetInputHeight($el); }"
                         rows="1"
                         placeholder="Ask assistant or upload a receipt..."
-                        class="w-full resize-none overflow-y-auto max-h-[130px] py-2 px-3 text-xs sm:text-[13px] rounded-xl bg-slate-100 dark:bg-slate-900 text-slate-900 dark:text-slate-100 border border-slate-200 dark:border-slate-800 focus:border-slate-400 dark:focus:border-slate-600 focus:bg-white dark:focus:bg-slate-950 focus:outline-none transition-all placeholder-slate-400 dark:placeholder-slate-500 scrollbar-thin chatbot-input-scroll"
+                        class="w-full resize-none overflow-y-auto max-h-[130px] py-2 px-3 text-xs sm:text-[13px] rounded-xl bg-slate-50 text-slate-900 border border-slate-200 focus:border-slate-400 focus:bg-white focus:outline-none transition-all placeholder-slate-400 scrollbar-thin chatbot-input-scroll"
                     ></textarea>
                 </div>
 
@@ -546,15 +576,14 @@
                 <button 
                     type="submit" 
                     :disabled="isLoading || (!userInput.trim() && !selectedFile)"
-                    class="p-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 dark:bg-white dark:text-slate-900 dark:hover:bg-slate-100 text-white disabled:opacity-30 disabled:cursor-not-allowed transition-all shadow-2xs focus:outline-none shrink-0 cursor-pointer"
+                    class="p-2.5 rounded-xl {{ $launcherAccent }} text-white disabled:opacity-35 disabled:cursor-not-allowed transition-all shadow-2xs focus:outline-none shrink-0 cursor-pointer"
                     aria-label="Send Message"
                 >
                     <i class="fa-solid fa-arrow-up text-xs sm:text-sm"></i>
                 </button>
             </form>
-            <div class="mt-1 flex items-center justify-between text-[10px] text-slate-400 dark:text-slate-500 px-1 font-mono">
-                <span>Enter ↵ to send</span>
-                <span>{{ $activeModel }}</span>
+            <div class="hidden sm:flex mt-1.5 items-center justify-between text-[10px] text-slate-400 px-1">
+                <span>Enter to send &middot; Shift + Enter for new line</span>
             </div>
         </div>
 
@@ -879,11 +908,11 @@ function chatbotWidget(config) {
         setupInitialGreeting() {
             let greetingText = '';
             if (this.role === 'manager') {
-                greetingText = `Hello ${this.userName}. I can evaluate budget limits and grant executive approvals on audited claims.\n\n⚡ Action: List recent claims awaiting manager approval\n⚡ Action: Check claim status for #CLM-1`;
+                greetingText = `Hello ${this.userName}. I can help review pending claims, inspect policy compliance, and check claim details.`;
             } else if (this.role === 'finance' || this.role === 'fin') {
-                greetingText = `Hello ${this.userName}. I can inspect claim vouchers, verify receipt hashes, and pre-approve pending claims.\n\n⚡ Action: Show recent pending claims awaiting audit\n⚡ Action: Check details for claim #CLM-1`;
+                greetingText = `Hello ${this.userName}. I can help inspect claim vouchers, verify receipt integrity, and review disbursement queues.`;
             } else {
-                greetingText = `Hello ${this.userName}. You can attach an expense receipt image, calculate travel mileage, or check your claim status. What would you like to do?\n\n⚡ Action: What is the status of my recent claims?\n⚡ Action: I want to submit an expense receipt claim\n⚡ Action: I want to claim mileage allowance`;
+                greetingText = `Hello ${this.userName}. Upload a receipt, calculate mileage, or check your claim status below.`;
             }
 
             this.messages = [
@@ -901,18 +930,21 @@ function chatbotWidget(config) {
             if (this.role === 'manager') {
                 this.quickChips = [
                     { label: 'Pending Approvals', prompt: 'List recent claims awaiting manager approval.', icon: 'fa-regular fa-clock' },
+                    { label: 'Flagged Claims', prompt: 'Show high-risk or flagged claims needing review.', icon: 'fa-solid fa-shield-halved' },
                     { label: 'Check Claim #CLM-1', prompt: 'Check the status and details of claim #CLM-1.', icon: 'fa-solid fa-magnifying-glass' }
                 ];
             } else if (this.role === 'finance' || this.role === 'fin') {
                 this.quickChips = [
                     { label: 'Pending Audits', prompt: 'Show recent pending claims awaiting audit.', icon: 'fa-solid fa-list-check' },
+                    { label: 'Ready for Payout', prompt: 'List manager-approved claims ready for disbursement.', icon: 'fa-solid fa-money-bill-transfer' },
                     { label: 'Check Claim #CLM-1', prompt: 'Check the details and risk score for claim #CLM-1.', icon: 'fa-solid fa-magnifying-glass' }
                 ];
             } else {
                 this.quickChips = [
                     { label: 'My Recent Claims', prompt: 'What is the status of my recent claims?', icon: 'fa-solid fa-list-ul' },
-                    { label: 'Receipt Claim', prompt: 'I want to submit an expense receipt claim', icon: 'fa-solid fa-receipt' },
-                    { label: 'Mileage Claim', prompt: 'I want to claim mileage allowance', icon: 'fa-solid fa-route' }
+                    { label: 'Submit Receipt Claim', prompt: 'I want to submit an expense receipt claim', icon: 'fa-solid fa-receipt' },
+                    { label: 'Claim Mileage', prompt: 'I want to claim mileage allowance', icon: 'fa-solid fa-route' },
+                    { label: 'Monthly Budget', prompt: 'Check my remaining monthly budget limits', icon: 'fa-solid fa-chart-pie' }
                 ];
             }
         },

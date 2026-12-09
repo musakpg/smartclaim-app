@@ -33,6 +33,17 @@ class ModelEvaluationTest extends TestCase
         $response->assertSee('Continuous Active Learning Feedback Ledger');
     }
 
+    public function test_benchmark_run_does_not_claim_success_without_labeled_samples()
+    {
+        $manager = User::factory()->create(['role' => 'Manager']);
+
+        $response = $this->actingAs($manager)->post(route('manager.model-evaluation.run'));
+
+        $response->assertRedirect(route('manager.model-evaluation'))
+            ->assertSessionHasErrors('benchmark');
+        $this->assertSame(0, ModelBenchmark::count());
+    }
+
     public function test_health_metrics_include_live_claim_and_correction_telemetry()
     {
         $manager = User::factory()->create(['role' => 'Manager']);

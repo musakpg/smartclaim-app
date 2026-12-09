@@ -725,7 +725,6 @@
                 businessPurpose: @json(old('business_purpose', '')),
                 items: [],
                 currencyMask: null,
-                userLocationBounds: null,
                 expensePolicies: @json($expensePolicies ?? []),
 
                 get isPolicyBreached() {
@@ -775,20 +774,6 @@
                         if (this.activeForm === 'Mileage') {
                             this.$nextTick(() => { this.initializeGooglePlacesEngine(); });
                         }
-                        
-                        if (navigator.geolocation) {
-                            navigator.geolocation.getCurrentPosition((position) => {
-                                if (typeof google === 'undefined') return;
-                                const pos = { lat: position.coords.latitude, lng: position.coords.longitude };
-                                const circle = new google.maps.Circle({
-                                    center: pos,
-                                    radius: position.coords.accuracy
-                                });
-                                this.userLocationBounds = circle.getBounds();
-                            }, () => {
-                                // Default location fallback if needed
-                            });
-                        }
                     });
                 },
 
@@ -822,10 +807,6 @@
                     if (!startAddressField || !targetAddressField || typeof google === 'undefined') return;
 
                     const geolocationOptions = { componentRestrictions: { country: 'my' } };
-                    
-                    if (this.userLocationBounds) {
-                        geolocationOptions.bounds = this.userLocationBounds;
-                    }
                     
                     const originAutocomplete = new google.maps.places.Autocomplete(startAddressField, geolocationOptions);
                     const destinationAutocomplete = new google.maps.places.Autocomplete(targetAddressField, geolocationOptions);

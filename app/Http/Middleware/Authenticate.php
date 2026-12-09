@@ -12,6 +12,12 @@ class Authenticate extends Middleware
      */
     protected function redirectTo(Request $request): ?string
     {
+        if ($request->is('api', 'api/*')) {
+            // API requests must receive a JSON 401 and must never become a browser's intended URL.
+            $request->headers->set('Accept', 'application/json');
+            return null;
+        }
+
         return $request->expectsJson() ? null : route('login');
     }
 }

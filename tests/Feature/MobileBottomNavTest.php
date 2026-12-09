@@ -97,6 +97,7 @@ class MobileBottomNavTest extends TestCase
         $response = $this->actingAs($staff)->get(route('dashboard'));
 
         $response->assertStatus(200);
-        $response->assertSee('w-[calc(100vw-2rem)] sm:w-96 max-w-sm rounded-2xl bg-white shadow-2xl border border-slate-100 z-50', false);
+        $response->assertSee('fixed inset-x-3 top-16 w-auto max-w-none sm:absolute sm:inset-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96', false);
+        $response->assertSee("'Accept': 'application/json'", false);
     }
 }

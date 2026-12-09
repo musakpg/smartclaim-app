@@ -340,6 +340,12 @@ class ModelEvaluationController extends Controller
      */
     public function runBenchmark()
     {
+        $benchmarks = ModelBenchmark::all();
+        if ($benchmarks->isEmpty()) {
+            return redirect()->route('manager.model-evaluation')
+                ->withErrors(['benchmark' => 'No human-labeled benchmark samples are available to recalculate. Add a labeled benchmark sample first.']);
+        }
+
         $idfDictionary = [
             'meals' => [
                 'restaurant' => 2.0,
@@ -390,8 +396,6 @@ class ModelEvaluationController extends Controller
                 'tape' => 1.6
             ]
         ];
-
-        $benchmarks = ModelBenchmark::all();
 
         foreach ($benchmarks as $sample) {
             $startTime = microtime(true);

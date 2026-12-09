@@ -38,6 +38,32 @@ class AuthenticationAndRbacTest extends TestCase
         $response->assertStatus(200);
     }
 
+    public function test_login_discards_notification_api_intended_urls()
+    {
+        $staff = User::factory()->create([
+            'role' => 'Staff',
+            'password' => bcrypt('password'),
+        ]);
+
+        $response = $this->withSession([
+            'url.intended' => url('/api/notifications/latest'),
+        ])->post(route('login.process'), [
+            'email' => $staff->email,
+            'password' => 'password',
+        ]);
+
+        $response->assertRedirect(route('dashboard'));
+    }
+
+    public function test_unauthenticated_api_requests_receive_json_instead_of_a_login_redirect()
+    {
+        $response = $this->get('/api/notifications/latest');
+
+        $response->assertStatus(401);
+        $response->assertJsonStructure(['message']);
+        $response->assertSessionMissing('url.intended');
+    }
+
     public function test_login_page_renders_evaluation_sandbox_footer()
     {
         $response = $this->get(route('login'));
