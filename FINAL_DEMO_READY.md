@@ -1,8 +1,8 @@
 # SmartClaim Demo Readiness
 
-**Status:** Local demo readiness verified on branch `openbot-audit`; Phase 5 code is pushed to GitHub `main`, but live Render deployment is **not confirmed**  
+**Status:** Live Render deployment verified; online QA and safe cleanup completed, with live mileage and some Finance/Cash Advance outcomes explicitly unverified
 **Date:** 2026-12-09  
-**Pipeline:** Phases 0–4 completed; QA passed after two bounded Architect fix loops.
+**Pipeline:** Phases 0–5 completed; Phase 2 QA passed after two bounded Architect fix loops, Phase 3 UI polish completed, live Phase 5 QA and post-test cleanup completed.
 
 ## Checkpoint commits
 
@@ -28,16 +28,18 @@ Ran `php artisan smartclaim:demo-reset --force` against the local Laragon `smart
 
 Phase 2 passed the guest and role route sweeps; invitation and activation; mileage payout and tamper rejection; duplicate receipt detection and bilingual `CLM-{claim_id}` message; feedback logging; graceful OCR failure handling; private file authorization; manager approvals and audit logs; live AI telemetry; and the pending-vehicle exclusion regression.
 
-The external Google Vision service did not return readable text for the submitted sample receipts in the local environment. Finance batch settlement and the Cash Advance approval modal were not fully verified through the QA curl walkthrough and remain explicitly unverified in `QA_TEST_REPORT.md`.
+The local QA environment did not return readable OCR text, but live Google Vision OCR extracted merchant, location, date, amount, and payment method from `resit 7.jpeg`. Finance batch settlement was reported successful by QA, but the pre-cleanup TiDB read-back showed both QA claims as `Approved`; the persisted reimbursement result and claim-linked audit evidence are therefore unverified. Cash Advance request persistence/approval is also unverified.
 
 ## UX polish and remaining scope
 
-Designer addressed the pending-vehicle hint, OCR progress copy, active role badges, Finance projector layout and receipt/XAI cards, and branded 403/404/500 views. The live Maps loading spinner and replacement of notification `alert()` calls were left open because the constitution bars Designer from editing Alpine/JavaScript hooks. Those items do not invalidate the completed backend and route/security checks.
+Designer addressed the pending-vehicle hint, OCR progress copy, active role badges, Finance projector layout and receipt/XAI cards, and branded 403/404/500 views. Architect later replaced push `alert()` calls with accessible inline status and added a reactive Google Maps distance spinner, without modifying the login view.
 
 See [QA_TEST_REPORT.md](QA_TEST_REPORT.md) for detailed observed outcomes and [AGENT_WORKLOG.md](AGENT_WORKLOG.md) for the audit trail.
 
-## Phase 5 deployment gate
+## Phase 5 live verification and cleanup
 
 Committed Phase 5 JS feedback changes as `dca0a21`, merged `openbot-audit` into `main` as `f99ebf0`, and pushed `main` successfully. The Dockerfile already runs the additive migrations via `php artisan migrate --force` before starting PHP-FPM and Nginx. Local `view:cache` succeeded and the suite passed (92 tests, 533 assertions).
 
-The public Render endpoint continued to return `200` for `GET /register` on repeated checks through approximately 11:49 +08:00 on 2026-12-09, including after a follow-up push. The requested live-build activation signal is `404`, so the full live QA and clean-state steps have not been run. No live database rows or hashes were changed. Render deployment status could not be inspected because no Render API key or saved dashboard login was available; the secure API-key request was skipped. Treat live production readiness as pending until the deployment is confirmed and the online QA/cleanup are completed.
+After manual deployment, `GET /register` returned `404`; both additive migrations were found in the live TiDB migration history. Live QA verified public and role routing, invitations, vehicle approval and tamper blocking, real Google Vision extraction, bilingual duplicate blocking, chatbot policy response, claim review pages, and AI health telemetry. Live mileage submission and travel-proof authorization could not be verified. QA reported batch disbursement as successful, but the pre-cleanup database read-back showed both QA claims as `Approved`, so the persisted settlement is unverified. No Cash Advance row existed for the QA user when checked before cleanup.
+
+The safe live reset removed 1 QA account and 2 QA claims, trimmed 2 older claims to preserve 10, and cleared 6 hashes. Architect also removed the detached QA vehicle (`vehicle_id=90001`). Final live counts: 3 core accounts; 0 QA accounts; 10 claims; 7 policies; 2 mileage rates; 6 vehicles; 0 test-receipt hash matches. No schema reset was run. See [QA_TEST_REPORT.md](QA_TEST_REPORT.md) for the full live matrix and the reconciliation notes.
