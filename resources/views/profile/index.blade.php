@@ -64,11 +64,11 @@
 
                 <!-- Profile Banner Card -->
                 <div class="bg-white rounded-3xl border border-slate-200/60 shadow-xs overflow-hidden">
-                    <div class="h-24 bg-[#0d1527] relative px-6 flex items-end">
+                    <div class="h-24 bg-gradient-to-r from-slate-100 via-blue-50 to-slate-100 border-b border-slate-200/70 relative px-6 flex items-end">
                         <div
-                            class="w-16 h-16 bg-white rounded-2xl p-1 shadow-md translate-y-8 flex items-center justify-center border border-slate-100">
+                            class="w-16 h-16 bg-white rounded-2xl p-1 shadow-sm translate-y-8 flex items-center justify-center border border-slate-200">
                             <div
-                                class="w-full h-full bg-slate-900 text-emerald-400 rounded-xl flex items-center justify-center font-black text-xl font-mono">
+                                class="w-full h-full bg-blue-600 text-white rounded-xl flex items-center justify-center font-black text-xl font-mono">
                                 {{ strtoupper(substr(Auth::user()->name ?? 'U', 0, 1)) }}
                             </div>
                         </div>
@@ -80,11 +80,22 @@
                                 {{ Auth::user()->role ?? 'Staff Employee' }} • {{ Auth::user()->matrix_id ?? 'STAFF' }}
                             </p>
                         </div>
-                        <div class="flex items-center gap-2">
+                        <div class="flex flex-wrap items-center gap-2">
                             <span
                                 class="px-3 py-1 bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-full text-[11px] font-bold">
                                 <i class="fa-solid fa-circle-check text-emerald-500 mr-1"></i> Active Status
                             </span>
+                            @if($bankDetailsReady ?? false)
+                                <span
+                                    class="px-3 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-full text-[11px] font-bold font-mono">
+                                    <i class="fa-solid fa-building-columns text-blue-500 mr-1"></i> Bank Details Ready{{ !empty($maskedBankAccount) ? ' (' . $maskedBankAccount . ')' : '' }}
+                                </span>
+                            @else
+                                <span
+                                    class="px-3 py-1 bg-amber-50 text-amber-800 border border-amber-200 rounded-full text-[11px] font-bold">
+                                    <i class="fa-solid fa-triangle-exclamation text-amber-500 mr-1"></i> Bank Details Incomplete
+                                </span>
+                            @endif
                         </div>
                     </div>
                 </div>

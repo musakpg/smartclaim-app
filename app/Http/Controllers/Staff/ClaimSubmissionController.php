@@ -19,6 +19,7 @@ use App\Services\MileageDistanceService;
 use App\Services\NotificationService;
 use App\Services\ReceiptOcrService;
 use App\Services\SlaTrackingService;
+use App\Services\SoftDuplicateService;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
@@ -40,9 +41,17 @@ class ClaimSubmissionController extends Controller
         $personalVehicles = Vehicle::where('user_id', $currentUserId)
             ->where('ownership_type', 'personal')
             ->where('approval_status', 'Approved')
+            ->where('status', 'Active')
             ->whereDate('roadtax_expiry', '>=', Carbon::today())
+            ->where(function ($q) { $q->whereNull('roadtax_renewal_status')->orWhere('roadtax_renewal_status', '!=', 'Pending_Review'); })
             ->orderBy('plate_number', 'asc')
             ->get();
+
+        $selectedClaimType = strtolower((string) request()->query('type')) === 'mileage' ? 'Mileage' : 'Receipt';
+        $selectedVehicleId = null;
+        if ($selectedClaimType === 'Mileage' && request()->filled('vehicle_id')) {
+            $selectedVehicleId = $personalVehicles->firstWhere('vehicle_id', (int) request()->query('vehicle_id'))?->vehicle_id;
+        }
 
         $companyFleet = Vehicle::where('ownership_type', 'company')
             ->where('status', 'Active')
@@ -56,7 +65,7 @@ class ClaimSubmissionController extends Controller
             return $policy;
         });
 
-        return view('claims.create', compact('personalVehicles', 'companyFleet', 'categories', 'expensePolicies'));
+        return view('claims.create', compact('personalVehicles', 'companyFleet', 'categories', 'expensePolicies', 'selectedClaimType', 'selectedVehicleId'));
     }
 
     /**
@@ -76,6 +85,8 @@ class ClaimSubmissionController extends Controller
         $vehiclePlateNumber = null;
         $vehicleType = null;
         $imagePath = null;
+        $ocrBaseline = null;
+        $ocrSessionKey = null;
 
         // Normalize transaction_date if submitted in d/m/Y format (from Flatpickr)
         if ($request->filled('transaction_date')) {
@@ -123,7 +134,11 @@ class ClaimSubmissionController extends Controller
                     ->withInput();
             }
 
-            if ($selectedVehicle->roadtax_expiry && Carbon::parse($selectedVehicle->roadtax_expiry)->endOfDay()->isPast()) {
+            if ($selectedVehicle->status !== 'Active' || $selectedVehicle->roadtax_renewal_status === 'Pending_Review') {
+                return redirect()->back()->withErrors(['vehicle_id' => 'Mileage claims are locked until the vehicle and any pending road-tax renewal are approved.'])->withInput();
+            }
+
+            if (!$selectedVehicle->roadtax_expiry || Carbon::parse($selectedVehicle->roadtax_expiry)->endOfDay()->isPast()) {
                 return redirect()->back()
                     ->withErrors(['vehicle_id' => "Submission Denied: Road tax for vehicle {$selectedVehicle->plate_number} expired on " . Carbon::parse($selectedVehicle->roadtax_expiry)->format('d/m/Y') . ". Mileage claims are strictly prohibited for non-compliant vehicles."])
                     ->withInput();
@@ -137,6 +152,7 @@ class ClaimSubmissionController extends Controller
             $rateRecord = MileageRate::whereRaw('LOWER(vehicle_type) = ?', [strtolower($vehicleType)])->latest()->first();
             $ratePerKm = $rateRecord ? (float) $rateRecord->rate : ($vehicleType === 'Motorcycle' ? 0.30 : 0.60);
 
+            $submittedDistanceKm = (float) $request->input('mileage_km');
             $distanceResult = app(MileageDistanceService::class)->verify(
                 $request->input('start_location'),
                 $request->input('destination_location'),
@@ -199,6 +215,8 @@ class ClaimSubmissionController extends Controller
             $uploadedReceiptFile = $request->file('receipt');
             if ($uploadedReceiptFile) {
                 $imageHashToCheck = hash_file('sha256', $uploadedReceiptFile->getRealPath());
+                $ocrSessionKey = 'smartclaim.ocr_scan.' . $currentUserId . '.' . $imageHashToCheck;
+                $ocrBaseline = $request->session()->get($ocrSessionKey);
                 $duplicateClaim = Claim::where('receipt_image_hash', $imageHashToCheck)->first();
 
                 if ($duplicateClaim) {
@@ -236,7 +254,7 @@ class ClaimSubmissionController extends Controller
 
         // Fraud Scoring Service
         $uploadedFile = $request->file('receipt') ?? $request->file('mileage_document');
-        $rawOcrAmount = (float) $request->input('raw_ocr_amount', 0.00);
+        $rawOcrAmount = (float) ($ocrBaseline['amount'] ?? 0.00);
 
         $fraudEvaluation = FraudDetectionService::evaluateClaimRisk(
             $uploadedFile,
@@ -248,7 +266,8 @@ class ClaimSubmissionController extends Controller
             $request->input('receipt_invoice_no'),
             $request->input('start_location'),
             $request->input('destination_location'),
-            $request->input('mileage_km') ? (float) $request->input('mileage_km') : null
+            $isMileage ? $submittedDistanceKm : ($request->input('mileage_km') ? (float) $request->input('mileage_km') : null),
+            $isMileage ? (float) $distanceResult['distance_km'] : null
         );
         if ($isMileage && !empty($distanceResult['offline'])) {
             $fraudEvaluation['score'] = max(30, $fraudEvaluation['score']);
@@ -260,8 +279,33 @@ class ClaimSubmissionController extends Controller
             ];
         }
 
+        if (!$isMileage) {
+            $softDuplicate = app(SoftDuplicateService::class)->findCandidate(
+                (string) $merchantName,
+                (string) $targetTransactionDate,
+                $calculatedAmount,
+                null,
+                (bool) ($currentUser->is_demo ?? false)
+            );
+            $fraudEvaluation['flags'][] = [
+                'flag_type' => 'SOFT_DUPLICATE_CHECKED',
+                'severity' => 'info',
+                'title' => 'Soft duplicate check completed',
+            ];
+            if ($softDuplicate) {
+                $fraudEvaluation['flags'][] = [
+                    'flag_type' => 'SOFT_DUPLICATE_CANDIDATE',
+                    'severity' => 'warning',
+                    'title' => 'Possible duplicate receipt',
+                    'description' => 'Merchant, transaction date, and amount closely match an existing claim.',
+                    'matched_claim_id' => $softDuplicate->claim_id,
+                ];
+                $fraudEvaluation['score'] = min(100, (int) $fraudEvaluation['score'] + 20);
+            }
+        }
+
         // Active Learning Feedback
-        $initialAiPrediction = $request->input('ai_raw_prediction') ?? $request->input('predicted_category');
+        $initialAiPrediction = $ocrBaseline['predicted_category'] ?? null;
         $finalSelectedCategory = $predictedCategory;
 
         if (!empty($initialAiPrediction) && !empty($finalSelectedCategory) && $initialAiPrediction !== $finalSelectedCategory) {
@@ -270,7 +314,7 @@ class ClaimSubmissionController extends Controller
                 $merchantName,
                 $initialAiPrediction,
                 $finalSelectedCategory,
-                $request->input('extracted_raw_text')
+                $ocrBaseline['raw_text'] ?? null
             );
         }
 
@@ -304,7 +348,7 @@ class ClaimSubmissionController extends Controller
                 'risk_score' => $fraudEvaluation['score'],
                 'fraud_flags' => $fraudEvaluation['flags'],
                 'exif_date_taken' => $fraudEvaluation['exif_date'],
-                'extracted_raw_text' => trim($request->input('extracted_raw_text', '')),
+                'extracted_raw_text' => trim((string) ($ocrBaseline['raw_text'] ?? '')),
                 'vehicle_plate_number' => $vehiclePlateNumber,
                 'status' => 'Pending',
                 'is_policy_violation' => $policyCheck['is_violation'],
@@ -333,9 +377,9 @@ class ClaimSubmissionController extends Controller
             }
 
             // Record Discrepancy Entries in ai_feedback for Continuous Learning Feedback Loop
-            $initialAiCat = $request->input('ai_predicted_category') ?? $request->input('ai_raw_prediction');
+            $initialAiCat = $ocrBaseline['predicted_category'] ?? null;
             if (!empty($initialAiCat) && $initialAiCat !== $predictedCategory) {
-                AiFeedback::recordDiscrepancy(
+                $categoryFeedback = AiFeedback::recordDiscrepancy(
                     $claim->claim_id,
                     $claim->receipt_invoice_no,
                     (int) $currentUserId,
@@ -345,9 +389,14 @@ class ClaimSubmissionController extends Controller
                     88.50,
                     $claim->extracted_raw_text
                 );
+                if ($categoryFeedback) {
+                    $categoryFeedback->normalized_merchant = ActiveLearningService::normalizeMerchant($merchantName);
+                    $categoryFeedback->save();
+                    ActiveLearningService::promoteMerchantRule((int) $claim->claim_id, $merchantName);
+                }
             }
 
-            $initialAiAmt = $request->input('ai_predicted_amount') ?? ($rawOcrAmount > 0 ? (string)$rawOcrAmount : null);
+            $initialAiAmt = $rawOcrAmount > 0 ? (string) $rawOcrAmount : null;
             if (!empty($initialAiAmt) && abs((float)$initialAiAmt - (float)$calculatedAmount) > 0.01) {
                 AiFeedback::recordDiscrepancy(
                     $claim->claim_id,
@@ -361,7 +410,7 @@ class ClaimSubmissionController extends Controller
                 );
             }
 
-            $initialAiMerch = $request->input('ai_predicted_merchant');
+            $initialAiMerch = $ocrBaseline['merchant_name'] ?? null;
             if (!empty($initialAiMerch) && !empty($merchantName) && strtolower(trim($initialAiMerch)) !== strtolower(trim($merchantName))) {
                 AiFeedback::recordDiscrepancy(
                     $claim->claim_id,
@@ -375,7 +424,7 @@ class ClaimSubmissionController extends Controller
                 );
             }
 
-            $initialAiDt = $request->input('ai_predicted_date');
+            $initialAiDt = $ocrBaseline['transaction_date'] ?? null;
             if (!empty($initialAiDt) && !empty($targetTransactionDate) && $initialAiDt !== $targetTransactionDate) {
                 AiFeedback::recordDiscrepancy(
                     $claim->claim_id,
@@ -418,6 +467,9 @@ class ClaimSubmissionController extends Controller
             );
 
             DB::commit();
+            if ($ocrSessionKey) {
+                $request->session()->forget($ocrSessionKey);
+            }
 
             NotificationService::send(
                 $currentUserId,
@@ -595,6 +647,7 @@ class ClaimSubmissionController extends Controller
                 ->where('user_id', Auth::id())
                 ->where('ownership_type', 'personal')
                 ->where('approval_status', 'Approved')
+                ->where(function ($q) { $q->whereNull('roadtax_renewal_status')->orWhere('roadtax_renewal_status', '!=', 'Pending_Review'); })
                 ->whereDate('roadtax_expiry', '>=', Carbon::today())
                 ->firstOrFail();
             $distanceResult = app(MileageDistanceService::class)->verify(
@@ -628,7 +681,16 @@ class ClaimSubmissionController extends Controller
             }
         }
 
-        return DB::transaction(function () use ($request, $claim, $isMileage, $distanceResult, $replacementReceiptHash) {
+        return DB::transaction(function () use ($request, $id, $currentUserId, $isMileage, $distanceResult, $replacementReceiptHash) {
+            $claim = Claim::with('items')->lockForUpdate()->findOrFail($id);
+            if ((int) $claim->user_id !== (int) $currentUserId) {
+                abort(403, 'Unauthorized: You can only resubmit your own claims.');
+            }
+            if ($claim->status !== 'REVISION_REQUIRED') {
+                return redirect()->route('claims.history')->withErrors([
+                    'error' => 'This claim is no longer eligible for resubmission.'
+                ]);
+            }
             $oldStatus = $claim->status;
 
             if ($isMileage) {
@@ -636,6 +698,7 @@ class ClaimSubmissionController extends Controller
                     ->where('user_id', Auth::id())
                     ->where('ownership_type', 'personal')
                     ->where('approval_status', 'Approved')
+                    ->where(function ($q) { $q->whereNull('roadtax_renewal_status')->orWhere('roadtax_renewal_status', '!=', 'Pending_Review'); })
                     ->whereDate('roadtax_expiry', '>=', Carbon::today())
                     ->firstOrFail();
                 $claim->title = $request->input('title');
@@ -728,26 +791,21 @@ class ClaimSubmissionController extends Controller
      */
     public function withdraw(Request $request, $id)
     {
-        $claim = Claim::findOrFail($id);
         $currentUserId = Auth::id();
         if (!$currentUserId) {
             abort(401, 'Unauthenticated.');
         }
 
-        if ($claim->user_id !== $currentUserId) {
-            abort(403, 'Unauthorized: You can only cancel or withdraw your own claims.');
-        }
-
-        // Permitted: SUBMITTED (Pending) and REVISION_REQUIRED
-        // Forbidden / Locked: PRE_APPROVED, APPROVED, DISBURSED/REIMBURSED
-        $lockedStatuses = ['Pre-Approved', 'Approved', 'Disbursed', 'Reimbursed'];
-        if (in_array($claim->status, $lockedStatuses)) {
-            return redirect()->back()->withErrors([
-                'error' => "Action Locked: Claim #CLM-{$claim->claim_id} cannot be withdrawn because it is already under corporate governance ({$claim->status})."
-            ]);
-        }
-
-        return DB::transaction(function () use ($claim) {
+        return DB::transaction(function () use ($id, $currentUserId) {
+            $claim = Claim::lockForUpdate()->findOrFail($id);
+            if ((int) $claim->user_id !== (int) $currentUserId) {
+                abort(403, 'Unauthorized: You can only cancel or withdraw your own claims.');
+            }
+            if (!in_array($claim->status, ['Pending', 'REVISION_REQUIRED'], true)) {
+                return redirect()->back()->withErrors([
+                    'error' => "Action locked: claim #CLM-{$claim->claim_id} cannot be withdrawn from {$claim->status}."
+                ]);
+            }
             $oldStatus = $claim->status;
 
             // Audit Trail Record before physical purge
@@ -804,6 +862,17 @@ class ClaimSubmissionController extends Controller
         }
 
         $result = $ocrService->scanReceipt($request->file('receipt'));
+        if (!empty($result['success']) && !empty($result['receipt_image_hash'])) {
+            $userId = (int) (auth()->user()->user_id ?? auth()->id());
+            $key = 'smartclaim.ocr_scan.' . $userId . '.' . $result['receipt_image_hash'];
+            $request->session()->put($key, [
+                'amount' => $result['amount'] ?? null,
+                'predicted_category' => $result['predicted_category'] ?? null,
+                'merchant_name' => $result['merchant_name'] ?? null,
+                'transaction_date' => $result['transaction_date'] ?? null,
+                'raw_text' => $result['raw_text'] ?? null,
+            ]);
+        }
 
         return response()->json($result);
     }

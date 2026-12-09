@@ -23,7 +23,10 @@ class UserProfileController extends Controller
         if ($user && in_array(strtolower($user->role), ['finance', 'fin'])) {
             return redirect()->route('finance.profile');
         }
-        return view('profile.index', compact('user'));
+        $account = preg_replace('/\D+/', '', (string) ($user->bank_account_no ?? ''));
+        $bankDetailsReady = !empty($user->bank_name) && !empty($user->bank_account_holder) && strlen($account) >= 4;
+        $maskedBankAccount = $bankDetailsReady ? str_repeat('•', max(0, strlen($account) - 4)) . substr($account, -4) : null;
+        return view('profile.index', compact('user', 'bankDetailsReady', 'maskedBankAccount'));
     }
 
     /**

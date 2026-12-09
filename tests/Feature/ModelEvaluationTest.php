@@ -64,7 +64,12 @@ class ModelEvaluationTest extends TestCase
         // Test JSON export
         $jsonResponse = $this->actingAs($manager)->get(route('manager.model-evaluation.export', ['format' => 'json']));
         $jsonResponse->assertStatus(200);
-        $jsonResponse->assertJsonStructure(['exported_at', 'total_samples', 'dataset']);
+        $this->assertInstanceOf(\Symfony\Component\HttpFoundation\StreamedResponse::class, $jsonResponse->baseResponse);
+        ob_start();
+        $jsonResponse->baseResponse->sendContent();
+        $jsonBody = ob_get_clean();
+        $this->assertSame(['exported_at', 'total_samples', 'dataset'], array_keys(json_decode($jsonBody, true)));
+        $this->assertStringNotContainsString('Staff User', $jsonBody);
     }
 
     public function test_claim_submission_discrepancy_is_recorded_in_ai_feedback()

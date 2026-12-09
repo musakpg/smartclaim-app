@@ -14,7 +14,7 @@
         </div>
     </div>
 
-    <div class="bg-white p-4 md:p-6 rounded-3xl border border-slate-200/60 shadow-xs min-h-[420px] flex flex-col justify-between">
+    <div class="bg-white p-4 md:p-6 rounded-3xl border border-slate-200/60 shadow-xs min-h-[420px] flex flex-col justify-between min-w-0 overflow-hidden">
         <div class="space-y-4">
             <div class="flex flex-col md:flex-row items-center justify-between border-b border-slate-100 pb-4 gap-4">
                 <div class="flex items-center gap-2">
@@ -174,7 +174,6 @@
             {{ $auditLogs->links() }}
         </div>
     </div>
-</div>
 
 <!-- Audit Modification Details Modal -->
 <div x-show="payloadModalOpen" class="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4" x-cloak>
@@ -243,5 +242,6 @@
             <button @click="payloadModalOpen = false" class="px-4 py-2 bg-slate-200 hover:bg-slate-300 text-slate-700 text-xs font-bold rounded-lg transition-colors cursor-pointer">Close</button>
         </div>
     </div>
+</div>
 </div>
 @endsection

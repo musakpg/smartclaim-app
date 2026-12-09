@@ -13,7 +13,7 @@ class FraudDetectionService
      * Evaluate multi-parameter risk scoring matrix (0 to 100%).
      * Returns: ['score' => int, 'flags' => array, 'image_hash' => string|null, 'exif_date' => string|null]
      */
-    public static function evaluateClaimRisk($imageFile, float $userAmount, ?float $ocrAmount, string $transactionDate, ?int $currentClaimId = null, ?string $merchantName = null, ?string $invoiceNo = null, ?string $startLocation = null, ?string $destinationLocation = null, ?float $claimedDistance = null): array
+    public static function evaluateClaimRisk($imageFile, float $userAmount, ?float $ocrAmount, string $transactionDate, ?int $currentClaimId = null, ?string $merchantName = null, ?string $invoiceNo = null, ?string $startLocation = null, ?string $destinationLocation = null, ?float $claimedDistance = null, ?float $verifiedDistanceKm = null): array
     {
         $riskScore = 0;
         $flags = [];
@@ -123,11 +123,23 @@ class FraudDetectionService
         }
 
         // 5. Mileage Validation (Google Maps Directions API)
-        if ($startLocation && $destinationLocation && $claimedDistance) {
+        if ($startLocation && $destinationLocation && $claimedDistance && $verifiedDistanceKm !== null) {
+            $estimatedDistanceKm = $verifiedDistanceKm;
+            $variance = $estimatedDistanceKm > 0 ? (($claimedDistance - $estimatedDistanceKm) / $estimatedDistanceKm) * 100 : 0;
+            if ($variance > 15) {
+                $isCritical = $variance > 30;
+                $riskScore += $isCritical ? 60 : 30;
+                $flags[] = ['flag_type' => 'MILEAGE_INFLATION', 'severity' => $isCritical ? 'critical' : 'warning',
+                    'title' => 'Mileage Inflation Suspected',
+                    'description' => "Claimed distance ({$claimedDistance} KM) exceeds verified Google Maps route (" . number_format($estimatedDistanceKm, 1) . ' KM) by ' . number_format($variance, 1) . '%.'];
+            }
+        } elseif ($startLocation && $destinationLocation && $claimedDistance) {
             $apiKey = config('services.google.maps_api_key');
             if ($apiKey) {
+                $providerStarted = microtime(true);
+                $providerStatus = 'error';
                 try {
-                    $response = Http::get('https://maps.googleapis.com/maps/api/directions/json', [
+                    $response = Http::timeout(8)->get('https://maps.googleapis.com/maps/api/directions/json', [
                         'origin' => $startLocation,
                         'destination' => $destinationLocation,
                         'key' => $apiKey
@@ -135,6 +147,7 @@ class FraudDetectionService
 
                     if ($response->successful()) {
                         $data = $response->json();
+                        $providerStatus = ($data['status'] ?? '') === 'OK' ? 'success' : 'fallback';
                         if (($data['status'] ?? '') === 'OK' && isset($data['routes'][0]['legs'][0]['distance']['value'])) {
                             $estimatedDistanceMeters = $data['routes'][0]['legs'][0]['distance']['value'];
                             $estimatedDistanceKm = $estimatedDistanceMeters / 1000;
@@ -155,7 +168,13 @@ class FraudDetectionService
                     }
                 } catch (\Exception $e) {
                     Log::warning("Google Maps API mileage validation failed: " . $e->getMessage());
+                    $providerStatus = 'timeout';
+                } finally {
+                    ProviderHealthService::record('google_maps', 'directions', $providerStatus,
+                        (int) round((microtime(true) - $providerStarted) * 1000), $providerStatus !== 'success');
                 }
+            } else {
+                ProviderHealthService::record('google_maps', 'directions', 'fallback', null, true);
             }
         }
 

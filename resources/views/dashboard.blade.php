@@ -19,10 +19,20 @@
                             @include('layouts.partials.notification-bell')
                         </div>
 
-                        <a href="{{ route('claims.create') }}?type=Receipt"
-                            class="w-full sm:w-auto inline-flex items-center justify-center gap-2 bg-[#00d1b2] hover:bg-[#00bfa5] text-white font-bold py-3 px-5 rounded-xl text-xs tracking-wider uppercase transition-all shadow-xs cursor-pointer">
-                            <i class="fa-solid fa-plus text-xs"></i> New Expense Claim
-                        </a>
+                        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+                            <a href="{{ route('claims.create') }}?type=Receipt"
+                                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-blue-600 hover:bg-blue-700 text-white font-bold py-2.5 px-4 rounded-xl text-xs tracking-wider uppercase transition-all shadow-xs cursor-pointer whitespace-nowrap">
+                                <i class="fa-solid fa-file-invoice text-xs"></i> New Receipt Claim
+                            </a>
+                            <a href="{{ route('claims.create') }}?type=Mileage"
+                                class="flex-1 sm:flex-none inline-flex items-center justify-center gap-2 bg-white hover:bg-blue-50 text-blue-700 border border-blue-200 font-bold py-2.5 px-3.5 rounded-xl text-xs tracking-wider uppercase transition-all shadow-2xs cursor-pointer whitespace-nowrap">
+                                <i class="fa-solid fa-route text-xs"></i> Mileage Claim
+                            </a>
+                            <a href="{{ route('advances.index') }}"
+                                class="inline-flex items-center justify-center gap-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 font-bold py-2.5 px-3 rounded-xl text-xs transition-all cursor-pointer whitespace-nowrap">
+                                <i class="fa-solid fa-hand-holding-dollar text-xs text-emerald-600"></i> Cash Advance
+                            </a>
+                        </div>
                     </div>
                 </div>
 
@@ -112,6 +122,34 @@
 
                 </div>
 
+                <!-- Active Fleet & Cash Advance Readiness Strip -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <a href="{{ route('vehicles.index') }}" class="bg-white rounded-2xl border border-slate-100 hover:border-blue-200 shadow-2xs px-4 py-3 flex items-center justify-between gap-3 transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-blue-50 text-blue-600 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-car-side text-sm"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Approved Vehicles</span>
+                                <span class="text-xs font-black text-slate-800">{{ $activeApprovedVehicleCount ?? 0 }} Ready for Mileage</span>
+                            </div>
+                        </div>
+                        <span class="text-xs font-bold text-blue-600 shrink-0">Manage &rarr;</span>
+                    </a>
+                    <a href="{{ route('advances.index') }}" class="bg-white rounded-2xl border border-slate-100 hover:border-emerald-200 shadow-2xs px-4 py-3 flex items-center justify-between gap-3 transition">
+                        <div class="flex items-center gap-3 min-w-0">
+                            <div class="w-9 h-9 rounded-xl bg-emerald-50 text-emerald-600 flex items-center justify-center shrink-0">
+                                <i class="fa-solid fa-hand-holding-dollar text-sm"></i>
+                            </div>
+                            <div class="min-w-0">
+                                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-400 block">Active Cash Advance Float</span>
+                                <span class="text-xs font-black text-slate-800 font-mono">RM {{ number_format((float)($activeCashAdvanceBalance ?? 0), 2) }} <span class="font-sans font-semibold text-slate-400">({{ $activeCashAdvanceCount ?? 0 }} active)</span></span>
+                            </div>
+                        </div>
+                        <span class="text-xs font-bold text-emerald-600 shrink-0">View &rarr;</span>
+                    </a>
+                </div>
+
                 <!-- Monthly Entitlement Tracker -->
                 @if(isset($expensePolicies) && count($expensePolicies) > 0)
                 <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-100 shadow-sm space-y-4">
@@ -122,7 +160,7 @@
                         </div>
                     </div>
                     
-                    <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
                         @foreach($expensePolicies as $policy)
                             @php
                                 $catName = $policy->category_name ?? $policy->name ?? $policy->policy_name ?? $policy->category ?? 'General';

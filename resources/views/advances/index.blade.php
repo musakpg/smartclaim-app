@@ -84,13 +84,20 @@
                                         <td class="p-3.5 text-right font-bold text-emerald-700 font-mono">RM
                                             {{ number_format($adv->remaining_balance, 2) }}</td>
                                         <td class="p-3.5 text-center">
+                                            @php
+                                                $advStatus = strtoupper((string) $adv->status);
+                                                $advBadge = match ($advStatus) {
+                                                    'DISBURSED_ACTIVE', 'APPROVED' => ['bg-emerald-50 text-emerald-700 border-emerald-200', 'Active Float'],
+                                                    'PARTIALLY_RECONCILED' => ['bg-blue-50 text-blue-700 border-blue-200', 'Partial Offset'],
+                                                    'CLEARED', 'SETTLED' => ['bg-indigo-50 text-indigo-700 border-indigo-200', 'Cleared'],
+                                                    'PENDING_MANAGER', 'PENDING_APPROVAL', 'PENDING' => ['bg-amber-50 text-amber-700 border-amber-200', 'Pending Review'],
+                                                    'REJECTED' => ['bg-rose-50 text-rose-700 border-rose-200', 'Rejected'],
+                                                    default => ['bg-slate-100 text-slate-700 border-slate-200', $adv->status],
+                                                };
+                                            @endphp
                                             <span
-                                                class="px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wider
-                                                    {{ $adv->status === 'Approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : '' }}
-                                                    {{ $adv->status === 'Pending' ? 'bg-amber-50 text-amber-700 border border-amber-200' : '' }}
-                                                    {{ $adv->status === 'Settled' ? 'bg-indigo-50 text-indigo-700 border border-indigo-200' : '' }}
-                                                    {{ $adv->status === 'Rejected' ? 'bg-rose-50 text-rose-700 border border-rose-200' : '' }}">
-                                                {{ $adv->status }}
+                                                class="px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wider border {{ $advBadge[0] }}">
+                                                {{ $advBadge[1] }}
                                             </span>
                                         </td>
                                     </tr>

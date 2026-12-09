@@ -229,7 +229,7 @@ class ChatbotController extends Controller
 
             $errorMessage = $isTimeout
                 ? 'The AI service took a little too long to respond while processing your request. Please try sending your message again.'
-                : 'I encountered an error connecting to the Gemini AI service (' . $e->getMessage() . '). Please try again in a moment.';
+                : 'The AI assistant is temporarily unavailable. Please try again in a moment.';
 
             $botUiMessage = [
                 'id' => (int) (microtime(true) * 1000) + 1,
@@ -246,7 +246,7 @@ class ChatbotController extends Controller
 
             return response()->json([
                 'status' => 'error',
-                'message' => $isTimeout ? $errorMessage : $e->getMessage(),
+                'message' => $errorMessage,
             ], 200);
         }
     }

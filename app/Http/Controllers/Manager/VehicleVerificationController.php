@@ -32,7 +32,15 @@ class VehicleVerificationController extends Controller
         $vehicle->approved_by = ($request->decision === 'Approved') ? $managerId : null;
         $vehicle->approved_at = ($request->decision === 'Approved') ? now() : null;
         $vehicle->rejection_reason = ($request->decision === 'Rejected') ? $request->rejection_reason : null;
-        $vehicle->roadtax_renewal_status = 'None';
+        if ($request->decision === 'Approved') {
+            $this->promotePendingRoadtaxRenewal($vehicle);
+        } elseif ($vehicle->roadtax_renewal_status === 'Pending_Review') {
+            $vehicle->roadtax_renewal_status = 'Rejected';
+            $vehicle->pending_roadtax_expiry = null;
+            $vehicle->pending_roadtax_document_path = null;
+        } else {
+            $vehicle->roadtax_renewal_status = 'None';
+        }
         $vehicle->save();
 
         DB::table('vehicle_logs')->insert([
@@ -78,7 +86,7 @@ class VehicleVerificationController extends Controller
         $vehicle->approved_by = $managerId;
         $vehicle->approved_at = now();
         $vehicle->rejection_reason = null;
-        $vehicle->roadtax_renewal_status = 'None';
+        $this->promotePendingRoadtaxRenewal($vehicle);
         $vehicle->save();
 
         DB::table('vehicle_logs')->insert([
@@ -116,11 +124,17 @@ class VehicleVerificationController extends Controller
         $vehicle = Vehicle::where('vehicle_id', $id)->firstOrFail();
         $managerName = Auth::user()->name ?? 'Executive Manager';
 
-        $vehicle->approval_status = 'Rejected';
-        $vehicle->approved_by = null;
-        $vehicle->approved_at = null;
-        $vehicle->rejection_reason = $request->rejection_reason;
-        $vehicle->roadtax_renewal_status = 'None';
+        if ($vehicle->roadtax_renewal_status === 'Pending_Review') {
+            $vehicle->roadtax_renewal_status = 'Rejected';
+            $vehicle->pending_roadtax_expiry = null;
+            $vehicle->pending_roadtax_document_path = null;
+        } else {
+            $vehicle->approval_status = 'Rejected';
+            $vehicle->approved_by = null;
+            $vehicle->approved_at = null;
+            $vehicle->rejection_reason = $request->rejection_reason;
+            $vehicle->roadtax_renewal_status = 'None';
+        }
         $vehicle->save();
 
         DB::table('vehicle_logs')->insert([
@@ -144,5 +158,18 @@ class VehicleVerificationController extends Controller
         }
 
         return redirect()->back()->with('success', "Vehicle {$vehicle->plate_number} has been rejected.");
+    }
+
+    private function promotePendingRoadtaxRenewal(Vehicle $vehicle): void
+    {
+        if ($vehicle->roadtax_renewal_status === 'Pending_Review' && $vehicle->pending_roadtax_expiry) {
+            $vehicle->roadtax_expiry = $vehicle->pending_roadtax_expiry;
+            if ($vehicle->pending_roadtax_document_path) {
+                $vehicle->roadtax_document_path = $vehicle->pending_roadtax_document_path;
+            }
+        }
+        $vehicle->pending_roadtax_expiry = null;
+        $vehicle->pending_roadtax_document_path = null;
+        $vehicle->roadtax_renewal_status = 'None';
     }
 }

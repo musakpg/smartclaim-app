@@ -74,10 +74,85 @@
     <!-- Monthly Trends Chart -->
     <div class="bg-white p-4 sm:p-6 rounded-2xl border border-slate-100 shadow-sm">
         <h3 class="text-xs md:text-sm font-bold text-slate-800 mb-4 flex items-center gap-2">
-            <i class="fa-solid fa-wave-square text-blue-500"></i> Monthly Approved & Disbursed Expense Trends (2026)
+            <i class="fa-solid fa-wave-square text-emerald-600"></i> Monthly Approved & Disbursed Expense Trends (2026)
         </h3>
         <div class="relative w-full h-[220px] md:h-[260px]">
             <canvas id="dashboardQuickLineChart"></canvas>
+        </div>
+    </div>
+
+    <!-- 3-Card Finance Module Overview Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-4 md:gap-5">
+        <!-- 1. Claims Auditing Queue -->
+        <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5 flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div class="min-w-0">
+                    <h3 class="text-xs md:text-sm font-bold text-slate-900 truncate">Claims Auditing</h3>
+                    <p class="text-[11px] text-slate-400">{{ $auditingCount ?? 0 }} pending review</p>
+                </div>
+                <a href="{{ route('finance.auditing', ['status' => 'Pending']) }}" class="text-xs font-bold text-emerald-600 hover:text-emerald-700 hover:underline shrink-0">See more &rarr;</a>
+            </div>
+            <div class="divide-y divide-slate-100 text-xs">
+                @forelse($auditingPreview ?? [] as $item)
+                    <div class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 truncate">CLM-{{ $item->claim_id }} &middot; {{ $item->user->name ?? 'Staff' }}</p>
+                            <p class="text-[11px] text-slate-400 truncate">{{ $item->claim_type === 'Mileage' ? ($item->title ?? 'Mileage Claim') : ($item->merchant_name ?? 'Receipt') }}</p>
+                        </div>
+                        <span class="font-mono font-bold text-slate-900 shrink-0">RM {{ number_format((float)$item->amount, 2) }}</span>
+                    </div>
+                @empty
+                    <p class="py-6 text-center text-slate-400">Auditing queue is clear.</p>
+                @endforelse
+            </div>
+        </div>
+
+        <!-- 2. Payment Disbursement Ready -->
+        <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5 flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div class="min-w-0">
+                    <h3 class="text-xs md:text-sm font-bold text-slate-900 truncate">Disbursement Ready</h3>
+                    <p class="text-[11px] text-emerald-700 font-semibold font-mono">{{ $disbursementReadyCount ?? 0 }} ready &middot; RM {{ number_format((float)($disbursementReadyTotal ?? 0), 2) }}</p>
+                </div>
+                <a href="{{ route('finance.disbursement') }}" class="text-xs font-bold text-emerald-600 hover:text-emerald-700 hover:underline shrink-0">See more &rarr;</a>
+            </div>
+            <div class="divide-y divide-slate-100 text-xs">
+                @forelse($disbursementReadyPreview ?? [] as $item)
+                    <div class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 truncate">CLM-{{ $item->claim_id }} &middot; {{ $item->user->name ?? 'Staff' }}</p>
+                            <p class="text-[11px] text-slate-400 truncate">{{ $item->claim_type === 'Mileage' ? ($item->title ?? 'Mileage Claim') : ($item->merchant_name ?? 'Receipt') }}</p>
+                        </div>
+                        <span class="font-mono font-bold text-emerald-700 shrink-0">RM {{ number_format((float)$item->amount, 2) }}</span>
+                    </div>
+                @empty
+                    <p class="py-6 text-center text-slate-400">No approved claims awaiting payout.</p>
+                @endforelse
+            </div>
+        </div>
+
+        <!-- 3. Cash Advance Reconciliation -->
+        <div class="bg-white rounded-2xl border border-slate-100 shadow-sm p-4 sm:p-5 flex flex-col justify-between space-y-4">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div class="min-w-0">
+                    <h3 class="text-xs md:text-sm font-bold text-slate-900 truncate">Cash Advance Reconciliation</h3>
+                    <p class="text-[11px] text-amber-700 font-semibold font-mono">{{ $cashAdvanceReconciliationCount ?? 0 }} open &middot; RM {{ number_format((float)($cashAdvanceOutstandingTotal ?? 0), 2) }}</p>
+                </div>
+                <a href="{{ route('finance.cash-advances.index') }}" class="text-xs font-bold text-emerald-600 hover:text-emerald-700 hover:underline shrink-0">See more &rarr;</a>
+            </div>
+            <div class="divide-y divide-slate-100 text-xs">
+                @forelse($cashAdvancePreview ?? [] as $adv)
+                    <div class="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 truncate">ADV-{{ $adv->advance_id }} &middot; {{ $adv->user->name ?? 'Staff' }}</p>
+                            <p class="text-[11px] text-slate-400 truncate">{{ $adv->title ?? $adv->purpose }}</p>
+                        </div>
+                        <span class="font-mono font-bold text-amber-700 shrink-0">RM {{ number_format((float)$adv->remaining_balance, 2) }}</span>
+                    </div>
+                @empty
+                    <p class="py-6 text-center text-slate-400">No unsettled staff floats.</p>
+                @endforelse
+            </div>
         </div>
     </div>
 
@@ -91,7 +166,7 @@
                 <p class="text-[11px] text-slate-400 hidden sm:block">Queue records fetched natively across local data repositories.</p>
             </div>
             <a href="{{ route('finance.auditing') }}?status=Pending"
-                class="text-[11px] md:text-xs font-bold text-blue-600 hover:underline shrink-0">Open Auditing Workspace →</a>
+                class="text-[11px] md:text-xs font-bold text-emerald-600 hover:underline shrink-0">Open Auditing Workspace →</a>
         </div>
 
         <div class="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">

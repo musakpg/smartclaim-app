@@ -2,18 +2,18 @@
 
 <!-- Mobile Top Header Bar -->
 <header
-    class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-40 shadow-xs w-full shrink-0">
-    <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
+    class="lg:hidden bg-white border-b border-slate-200 px-3 sm:px-4 py-3 flex items-center justify-between gap-2 sticky top-0 z-40 shadow-xs w-full shrink-0">
+    <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <i class="fa-solid fa-wallet text-sm"></i>
         </div>
         <div class="min-w-0">
             <span class="text-sm font-black text-slate-900 tracking-tight leading-none block truncate">SmartClaim</span>
-            <span class="text-[9px] font-bold text-slate-400 tracking-wider uppercase block truncate">MANAGER PORTAL</span>
+            <span class="text-[9px] font-bold text-indigo-600 tracking-wider uppercase block truncate">MANAGER PORTAL</span>
         </div>
     </div>
 
-    <div class="flex items-center gap-2 shrink-0">
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <div class="lg:hidden">
             <x-system-clock />
         </div>
@@ -45,12 +45,12 @@
     <!-- Brand Header -->
     <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div class="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <i class="fa-solid fa-wallet text-base"></i>
             </div>
             <div>
                 <h1 class="font-extrabold text-slate-900 text-base tracking-tight leading-tight">SmartClaim</h1>
-                <p class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">AERO ART MANAGER PORTAL</p>
+                <p class="text-[10px] font-bold text-indigo-600 tracking-wider uppercase">AERO ART MANAGER PORTAL</p>
             </div>
         </div>
 
@@ -67,14 +67,14 @@
 
         <!-- 1. DASHBOARD -->
         <a href="{{ route('manager.dashboard') }}"
-            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('manager.dashboard') ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('manager.dashboard') ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:bg-indigo-50/70 hover:text-indigo-700' }}">
             <i class="fa-solid fa-chart-pie text-sm w-4 text-center"></i>
             <span>Dashboard</span>
         </a>
 
         <!-- 2. CLAIMS VERIFICATION -->
         <a href="{{ route('manager.verification') }}"
-            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('manager.verification') ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('manager.verification') ? 'bg-indigo-600 text-white shadow-xs' : 'text-slate-600 hover:bg-indigo-50/70 hover:text-indigo-700' }}">
             <i class="fa-solid fa-file-circle-check text-sm w-4 text-center"></i>
             <span>Claims Verification</span>
         </a>

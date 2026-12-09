@@ -139,6 +139,17 @@ class ClaimVerificationController extends Controller
                 abort(403, 'Unauthorized action: Only Managers and Finance Officers can update claim status.');
             }
 
+            $managerReviewStates = ['Pending', 'Pre-Approved', 'Pending Manager'];
+            $financeReviewStates = ['Pending'];
+            $eligibleSources = in_array($normalizedRole, ['finance', 'fin'], true)
+                ? $financeReviewStates
+                : $managerReviewStates;
+            if (!in_array($claim->status, $eligibleSources, true)) {
+                return redirect()->back()->withErrors([
+                    'error' => "This claim cannot transition from {$claim->status}. Terminal and non-review states are locked."
+                ]);
+            }
+
             if (Auth::id() === $claim->user_id) {
                 abort(403, 'Unauthorized action: You cannot approve or reject your own claim.');
             }
@@ -146,7 +157,7 @@ class ClaimVerificationController extends Controller
             $finalStatus = $targetStatus;
 
             if ($targetStatus === 'Approved') {
-                if ($userRole === 'Finance') {
+                if (in_array($normalizedRole, ['finance', 'fin'], true)) {
                     $finalStatus = 'Pre-Approved';
                     $message = 'Claim successfully verified and escalated to Manager desk.';
                 } else {

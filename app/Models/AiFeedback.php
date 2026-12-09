@@ -26,6 +26,7 @@ class AiFeedback extends Model
         'extracted_text',
         'is_discrepancy',
         'source',
+        'normalized_merchant',
     ];
 
     public function setPredictedCategoryAttribute($value): void

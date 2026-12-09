@@ -85,7 +85,7 @@ Route::post('/reset-password', [AuthController::class, 'processResetPassword'])-
 | 2. Executive Approving Workspace (Manager Portal)
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth', 'role:Manager'])->prefix('manager')->name('manager.')->group(function () {
+Route::middleware(['auth', 'active', 'role:Manager'])->prefix('manager')->name('manager.')->group(function () {
     // Dashboard & Claims Verification Desks
     Route::get('/dashboard', [ManagerDashboardController::class, 'managerIndex'])->name('dashboard');
     Route::get('/verification', [ClaimVerificationController::class, 'index'])->name('verification');
@@ -154,11 +154,12 @@ Route::middleware(['auth', 'role:Manager'])->prefix('manager')->name('manager.')
 | 3. Account Ledger Auditor Workspace (Finance Portal)
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth', 'role:Finance'])->prefix('finance')->name('finance.')->group(function () {
+Route::middleware(['auth', 'active', 'role:Finance'])->prefix('finance')->name('finance.')->group(function () {
     Route::get('/staff-directory', [FinanceDashboardController::class, 'financeStaffDirectoryIndex'])->name('staff_directory');
     // Dashboard & Auditing
     Route::get('/dashboard', [FinanceDashboardController::class, 'financeIndex'])->name('dashboard');
     Route::get('/auditing', [ClaimAuditingController::class, 'index'])->name('auditing');
+    Route::get('/auditing/{id}', [ClaimAuditingController::class, 'show'])->whereNumber('id')->name('auditing.show');
     Route::post('/claims/{id}/status', [ClaimAuditingController::class, 'updateStatus'])->name('claims.status');
 
     // Cash Advance Reconciliation
@@ -181,7 +182,7 @@ Route::middleware(['auth', 'role:Finance'])->prefix('finance')->name('finance.')
 | 4. Employee / Staff Area Routes
 |--------------------------------------------------------------------------
 */
-Route::middleware(['auth'])->group(function () {
+Route::middleware(['auth', 'active'])->group(function () {
 
     // Core Claims Management
     Route::get('/dashboard', [StaffDashboardController::class, 'index'])->name('dashboard');
@@ -265,10 +266,10 @@ Route::middleware(['auth', 'role:Manager'])->get('/test-push', function () {
 // Download Official PDF Claim Voucher (Unified with ExportController)
 Route::get('/claims/{id}/download-pdf', [ExportController::class, 'downloadVoucherPdf'])
     ->name('claims.download_pdf')
-    ->middleware('auth');
+    ->middleware(['auth', 'active']);
 
 // Secured Private File Storage Serving
 Route::get('/files/{folder}/{filename}', [FileAccessController::class, 'serveFile'])
     ->name('files.serve')
-    ->middleware('auth')
+    ->middleware(['auth', 'active'])
     ->where('filename', '.*');

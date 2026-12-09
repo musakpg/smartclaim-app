@@ -4,6 +4,8 @@ namespace App\Http\Controllers\Staff;
 
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
+use App\Models\Vehicle;
+use App\Models\CashAdvance;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -127,6 +129,17 @@ class StaffDashboardController extends Controller
             ->take(5)
             ->get();
 
+        $activeApprovedVehicleCount = Vehicle::where('user_id', $userId)
+            ->where('status', 'Active')->where('approval_status', 'Approved')
+            ->whereNotNull('roadtax_expiry')->whereDate('roadtax_expiry', '>=', now()->toDateString())
+            ->where(function ($q) { $q->whereNull('roadtax_renewal_status')->orWhere('roadtax_renewal_status', '!=', 'Pending_Review'); })
+            ->count();
+        $activeCashAdvanceQuery = CashAdvance::where('user_id', $userId)
+            ->whereIn('status', ['DISBURSED_ACTIVE', 'PARTIALLY_RECONCILED'])
+            ->where('remaining_balance', '>', 0);
+        $activeCashAdvanceBalance = (float) (clone $activeCashAdvanceQuery)->sum('remaining_balance');
+        $activeCashAdvanceCount = (clone $activeCashAdvanceQuery)->count();
+
         return view('dashboard', [
             'totalDisbursedAmount' => $totalDisbursedAmount,
             'totalSpending' => $totalSpending,
@@ -146,6 +159,9 @@ class StaffDashboardController extends Controller
             'monthlyBudget' => $monthlyBudget,
             'currentMonthTotal' => $currentMonthTotal,
             'percentageUsed' => $percentageUsed,
+            'activeApprovedVehicleCount' => $activeApprovedVehicleCount,
+            'activeCashAdvanceBalance' => $activeCashAdvanceBalance,
+            'activeCashAdvanceCount' => $activeCashAdvanceCount,
         ]);
     }
 }

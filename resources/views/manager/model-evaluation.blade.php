@@ -23,6 +23,13 @@
         </div>
 
         <div class="flex items-center flex-wrap gap-2.5">
+            <!-- Always-Visible Direct CSV Export Button -->
+            <a href="{{ route('manager.model-evaluation.export', ['format' => 'csv']) }}"
+                class="inline-flex items-center gap-2 px-3.5 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition shadow-3xs">
+                <i class="fa-solid fa-file-csv"></i>
+                <span>Export CSV</span>
+            </a>
+
             <!-- Retraining Dataset Export Dropdown -->
             <div class="relative" @click.outside="exportDropdownOpen = false">
                 <button type="button" @click="exportDropdownOpen = !exportDropdownOpen"
@@ -95,6 +102,141 @@
             @endforeach
         </div>
     @endif
+
+    <!-- BAND A: Benchmark Ground-Truth Evaluation (Before vs. After Learning) -->
+    <div class="bg-white rounded-3xl border border-indigo-100 shadow-xs p-5 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-slate-100 pb-3">
+            <div>
+                <span class="text-[10px] font-black uppercase tracking-widest text-indigo-600">Band A &middot; Human-Annotated Ground Truth</span>
+                <h2 class="text-sm md:text-base font-black text-slate-900">Before vs. After Learning Accuracy (Holdout Benchmark)</h2>
+            </div>
+            <span class="px-2.5 py-1 rounded-lg bg-indigo-50 text-indigo-700 border border-indigo-100 text-[11px] font-bold font-mono self-start sm:self-auto">
+                Holdout n = {{ $groundTruthMetrics['sample_size'] ?? 0 }}
+            </span>
+        </div>
+
+        <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Baseline Accuracy (Before)</span>
+                <p class="text-2xl font-black font-mono text-slate-800 mt-1">{{ number_format((float)($groundTruthMetrics['before_accuracy'] ?? 0), 1) }}%</p>
+                <span class="text-[11px] text-slate-400">TF-IDF + Keyword Classifier</span>
+            </div>
+            <div class="p-4 rounded-2xl bg-indigo-50/70 border border-indigo-100">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-indigo-600">Adapted Accuracy (After)</span>
+                <div class="flex items-baseline gap-2 mt-1">
+                    <p class="text-2xl font-black font-mono text-indigo-900">{{ number_format((float)($groundTruthMetrics['after_accuracy'] ?? 0), 1) }}%</p>
+                    @php $deltaVal = (float)($groundTruthMetrics['delta'] ?? 0); @endphp
+                    <span class="px-1.5 py-0.5 rounded text-[10px] font-black font-mono {{ $deltaVal >= 0 ? 'bg-emerald-100 text-emerald-700' : 'bg-rose-100 text-rose-700' }}">
+                        {{ $deltaVal >= 0 ? '+' : '' }}{{ number_format($deltaVal, 1) }}%
+                    </span>
+                </div>
+                <span class="text-[11px] text-indigo-700/80">Human-in-the-Loop Merchant Rules</span>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Precision / Recall (After)</span>
+                <p class="text-lg font-black font-mono text-slate-800 mt-1">
+                    {{ number_format((float)($groundTruthMetrics['after_precision'] ?? 0), 1) }}% / {{ number_format((float)($groundTruthMetrics['after_recall'] ?? 0), 1) }}%
+                </p>
+                <span class="text-[11px] text-slate-400">Before: {{ number_format((float)($groundTruthMetrics['before_precision'] ?? 0), 1) }}% / {{ number_format((float)($groundTruthMetrics['before_recall'] ?? 0), 1) }}%</span>
+            </div>
+            <div class="p-4 rounded-2xl bg-slate-50 border border-slate-100">
+                <span class="text-[10px] font-bold uppercase tracking-wider text-slate-500">Macro-F1 (After)</span>
+                <p class="text-2xl font-black font-mono text-emerald-700 mt-1">{{ number_format((float)($groundTruthMetrics['after_macro_f1'] ?? 0), 1) }}%</p>
+                <span class="text-[11px] text-slate-400">Before: {{ number_format((float)($groundTruthMetrics['before_macro_f1'] ?? 0), 1) }}%</span>
+            </div>
+        </div>
+    </div>
+
+    <!-- API & Fault-Tolerance Health + Learned Merchant Rules -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <!-- Learned Merchant Rules Table (Zero PII / OCR Text) -->
+        <div class="bg-white rounded-3xl border border-slate-200/70 shadow-xs p-5 space-y-3 overflow-hidden">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                    <h3 class="text-xs md:text-sm font-black text-slate-900">Learned Merchant Rules (&ge; 2 Confirmations)</h3>
+                    <p class="text-[11px] text-slate-400">Deterministic closed-loop merchant-to-category overrides (zero PII).</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-indigo-50 text-indigo-700 font-mono font-bold text-[11px]">{{ count($learnedMerchantRules ?? []) }} Active</span>
+            </div>
+            <div class="overflow-x-auto">
+                <table class="w-full text-left text-xs min-w-[420px]">
+                    <thead>
+                        <tr class="border-b border-slate-100 text-[10px] uppercase text-slate-400 font-bold">
+                            <th class="py-2 pr-3">Normalized Merchant</th>
+                            <th class="py-2 px-3">Learned Category</th>
+                            <th class="py-2 px-3 text-center">Support</th>
+                            <th class="py-2 pl-3 text-right">Last Confirmed</th>
+                        </tr>
+                    </thead>
+                    <tbody class="divide-y divide-slate-50">
+                        @forelse($learnedMerchantRules ?? [] as $rule)
+                            <tr>
+                                <td class="py-2 pr-3 font-bold text-slate-800">{{ $rule->merchant_label }}</td>
+                                <td class="py-2 px-3">
+                                    <span class="px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-100 font-bold text-[10px]">
+                                        {{ $rule->category->name ?? 'Unassigned' }}
+                                    </span>
+                                </td>
+                                <td class="py-2 px-3 text-center font-mono font-bold text-emerald-700">{{ $rule->support_count }}</td>
+                                <td class="py-2 pl-3 text-right text-[11px] text-slate-400 font-mono">
+                                    {{ $rule->last_confirmed_at ? \Carbon\Carbon::parse($rule->last_confirmed_at)->format('Y-m-d') : '—' }}
+                                </td>
+                            </tr>
+                        @empty
+                            <tr>
+                                <td colspan="4" class="py-6 text-center text-slate-400">No merchant rules promoted yet (requires &ge; 2 distinct agreeing staff corrections).</td>
+                            </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <!-- API & Fault-Tolerance Health Strip -->
+        <div class="bg-white rounded-3xl border border-slate-200/70 shadow-xs p-5 space-y-3">
+            <div class="flex items-center justify-between gap-2 border-b border-slate-100 pb-3">
+                <div>
+                    <h3 class="text-xs md:text-sm font-black text-slate-900">API & Fault-Tolerance Health (30d)</h3>
+                    <p class="text-[11px] text-slate-400">Provider latency, fallback telemetry &amp; offline resilience.</p>
+                </div>
+                <span class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-700 font-bold text-[10px] border border-emerald-200">Fallback Ready</span>
+            </div>
+            <div class="space-y-2.5 text-xs">
+                @forelse($providerHealthSummary ?? [] as $provider => $stats)
+                    <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <p class="font-bold text-slate-800 uppercase tracking-wide text-[11px]">{{ str_replace('_', ' ', $provider) }}</p>
+                            <p class="text-[11px] text-slate-400 font-mono">{{ $stats['sample_count'] ?? 0 }} call(s) &middot; Avg {{ number_format((float)($stats['average_latency_ms'] ?? 0), 0) }} ms</p>
+                        </div>
+                        <div class="flex items-center gap-1.5 shrink-0">
+                            <span class="px-2 py-0.5 rounded-full text-[10px] font-bold {{ ($stats['fallback_count'] ?? 0) > 0 ? 'bg-amber-50 text-amber-700 border border-amber-200' : 'bg-emerald-50 text-emerald-700 border border-emerald-200' }}">
+                                Fallbacks: {{ $stats['fallback_count'] ?? 0 }}
+                            </span>
+                        </div>
+                    </div>
+                @empty
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                            <span class="text-[10px] font-bold uppercase text-slate-400 block">Google Cloud Vision / OCR</span>
+                            <span class="text-xs font-bold text-emerald-700">Configured &middot; Fallback Safe</span>
+                        </div>
+                        <div class="p-3 rounded-2xl bg-slate-50 border border-slate-100">
+                            <span class="text-[10px] font-bold uppercase text-slate-400 block">Google Distance Matrix</span>
+                            <span class="text-xs font-bold text-emerald-700">6s Timeout &middot; Offline Flag Ready</span>
+                        </div>
+                    </div>
+                @endforelse
+            </div>
+        </div>
+    </div>
+
+    <!-- BAND B: Live Production Telemetry ("Unedited-Field Acceptance Proxy") -->
+    <div class="flex items-center justify-between pt-2">
+        <div>
+            <span class="text-[10px] font-black uppercase tracking-widest text-slate-500">Band B &middot; Live Production Telemetry</span>
+            <h2 class="text-sm font-black text-slate-800">{{ $productionTelemetry['metric_label'] ?? 'Unedited-Field Acceptance Proxy' }} ({{ number_format((float)($productionTelemetry['unedited_field_accuracy_rate'] ?? $baselineAccuracy ?? 0), 1) }}%)</h2>
+        </div>
+    </div>
 
     <!-- Executive KPI Metric Cards Grid -->
     <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3.5">

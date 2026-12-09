@@ -94,8 +94,9 @@ class ChatbotEndpointTest extends TestCase
         $response->assertStatus(200);
         $response->assertJson([
             'status' => 'error',
-            'message' => 'Gemini API timeout simulation',
+            'message' => 'The AI assistant is temporarily unavailable. Please try again in a moment.',
         ]);
+        $response->assertDontSee('Gemini API timeout simulation');
     }
 
     public function test_chatbot_controller_catches_timeout_connection_exception_gracefully(): void

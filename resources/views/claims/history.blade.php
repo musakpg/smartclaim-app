@@ -14,12 +14,24 @@
                     <p class="text-xs md:text-sm text-slate-500">Complete records of claims generated dynamically via local extraction engines.</p>
                 </div>
 
-                <div class="bg-white p-4 md:p-6 rounded-3xl border border-slate-200/60 shadow-xs min-h-[420px] flex flex-col justify-between">
+                <div x-data="{ statusFilter: 'All' }" class="bg-white p-4 md:p-6 rounded-3xl border border-slate-200/60 shadow-xs min-h-[420px] flex flex-col justify-between space-y-4">
+                    <!-- Quick Status Filter Pills -->
+                    <div class="flex flex-wrap items-center gap-1.5 pb-2 border-b border-slate-100">
+                        @foreach(['All', 'Pending', 'Approved', 'Reimbursed', 'Rejected'] as $pill)
+                            <button type="button" @click="statusFilter = '{{ $pill }}'"
+                                :class="statusFilter === '{{ $pill }}' ? 'bg-blue-600 text-white border-blue-600 shadow-2xs' : 'bg-slate-50 text-slate-600 border-slate-200 hover:bg-slate-100'"
+                                class="px-3 py-1 rounded-full text-[11px] font-bold border transition cursor-pointer">
+                                {{ $pill }}
+                            </button>
+                        @endforeach
+                    </div>
+
                     <div class="divide-y divide-slate-100 flex-1">
                         @forelse($claims as $claim)
-                            <div class="flex flex-col sm:flex-row sm:items-center justify-between py-4 first:pt-0 last:pb-0 gap-4">
+                            <div x-show="statusFilter === 'All' || (statusFilter === 'Pending' && ['Pending', 'Pending Manager', 'Pending Finance', 'Pre-Approved', 'Submitted', 'REVISION_REQUIRED'].includes('{{ $claim->status }}')) || (statusFilter === 'Reimbursed' && ['Reimbursed', 'Disbursed'].includes('{{ $claim->status }}')) || '{{ $claim->status }}' === statusFilter"
+                                class="flex flex-col sm:flex-row sm:items-center justify-between py-4 first:pt-0 last:pb-0 gap-4">
                                 <div class="flex items-start gap-3">
-                                    <div class="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center border border-slate-100 font-bold text-xs text-slate-700 font-mono">
+                                    <div class="px-2.5 py-1.5 w-auto shrink-0 whitespace-nowrap bg-slate-50 rounded-xl flex items-center justify-center border border-slate-200/80 font-bold text-xs text-slate-700 font-mono">
                                         <span>CLM-{{ $claim->claim_id }}</span>
                                     </div>
                                     <div class="space-y-1">

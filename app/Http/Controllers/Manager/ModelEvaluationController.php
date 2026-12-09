@@ -7,6 +7,8 @@ use App\Models\AiFeedback;
 use App\Models\AiLearningFeedback;
 use App\Models\Claim;
 use App\Models\ModelBenchmark;
+use App\Models\MerchantCategoryRule;
+use App\Models\ProviderHealthEvent;
 use Illuminate\Http\Request;
 
 class ModelEvaluationController extends Controller
@@ -157,6 +159,31 @@ class ModelEvaluationController extends Controller
         $baselineAccuracy = $liveTelemetry['unedited_field_accuracy_rate'];
         $avgExecutionTime = (float) ($benchmarks->avg('processing_time_ms') ?? 0);
 
+        $learnedMerchantRules = MerchantCategoryRule::with('category:id,name')->where('support_count', '>=', 2)
+            ->orderByDesc('support_count')->limit(100)->get(['id', 'merchant_label', 'category_id', 'support_count', 'last_confirmed_at']);
+        $ruleMap = $learnedMerchantRules->filter(fn ($rule) => $rule->category)
+            ->keyBy(fn ($rule) => \App\Services\ActiveLearningService::normalizeMerchant($rule->merchant_label));
+        $holdoutPairs = $evaluatedBenchmarks->filter(fn ($sample) => !empty($sample->actual_category))
+            ->map(function ($sample) use ($ruleMap) {
+                $baseline = (string) $sample->predicted_category;
+                $rule = $ruleMap->get(\App\Services\ActiveLearningService::normalizeMerchant($sample->extracted_merchant));
+                return ['actual' => (string) $sample->actual_category, 'before' => $baseline,
+                    'after' => $rule && $rule->category ? $rule->category->name : $baseline];
+            });
+        $groundTruthMetrics = $this->benchmarkMetrics($holdoutPairs);
+        $productionTelemetry = array_merge($liveTelemetry, ['metric_label' => 'Unedited-Field Acceptance Proxy']);
+        $healthQuery = ProviderHealthEvent::query()->where('created_at', '>=', now()->subDays(30));
+        $healthQuery->where('is_demo', (bool) (auth()->user()->is_demo ?? false));
+        $providerHealthSummary = $healthQuery->orderByDesc('created_at')->limit(1000)->get()
+            ->groupBy('provider')->map(function ($events) {
+                return [
+                    'status_counts' => $events->groupBy('status')->map->count()->all(),
+                    'average_latency_ms' => round((float) $events->whereNotNull('latency_ms')->avg('latency_ms'), 1),
+                    'fallback_count' => $events->where('fallback_used', true)->count(),
+                    'sample_count' => $events->count(),
+                ];
+            })->all();
+
         // Compute Precision, Recall, F1-Score for each category
         $f1List = [];
         $totalTP = 0;
@@ -204,7 +231,36 @@ class ModelEvaluationController extends Controller
             'totalFP',
             'totalFN',
             'liveTelemetry'
+            , 'groundTruthMetrics', 'productionTelemetry', 'learnedMerchantRules', 'providerHealthSummary'
         ));
+    }
+
+    private function benchmarkMetrics($samples): array
+    {
+        $count = $samples->count();
+        if ($count === 0) return ['sample_size' => 0, 'before_accuracy' => 0.0, 'after_accuracy' => 0.0,
+            'delta' => 0.0, 'before_precision' => 0.0, 'before_recall' => 0.0, 'before_macro_f1' => 0.0,
+            'after_precision' => 0.0, 'after_recall' => 0.0, 'after_macro_f1' => 0.0];
+        $metrics = [];
+        foreach (['before', 'after'] as $phase) {
+            $correct = $samples->filter(fn ($s) => mb_strtolower(trim($s['actual'])) === mb_strtolower(trim($s[$phase])))->count();
+            $categories = $samples->pluck('actual')->merge($samples->pluck($phase))->unique();
+            $f1s = []; $tpTotal = 0; $fpTotal = 0; $fnTotal = 0;
+            foreach ($categories as $category) {
+                $tp = $samples->filter(fn ($s) => $s['actual'] === $category && $s[$phase] === $category)->count();
+                $fp = $samples->filter(fn ($s) => $s['actual'] !== $category && $s[$phase] === $category)->count();
+                $fn = $samples->filter(fn ($s) => $s['actual'] === $category && $s[$phase] !== $category)->count();
+                $tpTotal += $tp; $fpTotal += $fp; $fnTotal += $fn;
+                $precision = $tp + $fp ? $tp / ($tp + $fp) : 0;
+                $recall = $tp + $fn ? $tp / ($tp + $fn) : 0;
+                $f1s[] = $precision + $recall ? 2 * $precision * $recall / ($precision + $recall) : 0;
+            }
+            $metrics[$phase . '_accuracy'] = round($correct / $count * 100, 2);
+            $metrics[$phase . '_precision'] = round(($tpTotal + $fpTotal) ? $tpTotal / ($tpTotal + $fpTotal) * 100 : 0, 2);
+            $metrics[$phase . '_recall'] = round(($tpTotal + $fnTotal) ? $tpTotal / ($tpTotal + $fnTotal) * 100 : 0, 2);
+            $metrics[$phase . '_macro_f1'] = round(array_sum($f1s) / max(1, count($f1s)) * 100, 2);
+        }
+        return ['sample_size' => $count] + $metrics + ['delta' => round($metrics['after_accuracy'] - $metrics['before_accuracy'], 2)];
     }
 
     /**
@@ -213,36 +269,32 @@ class ModelEvaluationController extends Controller
     public function exportDataset(Request $request)
     {
         $format = strtolower($request->query('format', 'csv'));
-        $feedbacks = AiFeedback::with(['claim', 'user'])->latest()->get();
+        $feedbackQuery = AiFeedback::query()->latest('id');
+        $filenameTime = now()->format('Ymd_His');
 
         if ($format === 'json') {
-            $data = $feedbacks->map(function ($item) {
-                return [
-                    'feedback_id' => $item->id,
-                    'claim_id' => $item->claim_id ? "CLM-{$item->claim_id}" : null,
-                    'receipt_reference' => $item->receipt_reference,
-                    'user' => $item->user->name ?? 'Staff User',
-                    'field_name' => $item->field_name,
-                    'predicted_value' => $item->predicted_value,
-                    'actual_value' => $item->actual_value,
-                    'confidence_score' => $item->confidence_score,
-                    'correction_status' => $item->correction_status,
-                    'raw_text_sample' => $item->raw_text_sample,
-                    'timestamp' => $item->created_at ? $item->created_at->toIso8601String() : null,
-                ];
-            });
-
-            return response()->json([
-                'exported_at' => now()->toIso8601String(),
-                'total_samples' => $data->count(),
-                'dataset' => $data,
-            ], 200, [
-                'Content-Disposition' => 'attachment; filename="ai_training_dataset_' . now()->format('Ymd_His') . '.json"',
-            ]);
+            $sampleCount = (clone $feedbackQuery)->count();
+            $exportedAt = now()->toIso8601String();
+            return response()->streamDownload(function () use ($feedbackQuery, $sampleCount, $exportedAt) {
+                echo '{"exported_at":' . json_encode($exportedAt) . ',"total_samples":' . $sampleCount . ',"dataset":[';
+                $first = true;
+                foreach ($feedbackQuery->cursor() as $item) {
+                    if (!$first) echo ',';
+                    echo json_encode([
+                        'feedback_id' => $item->id, 'claim_reference' => $item->claim_id ? 'CLM-' . $item->claim_id : null,
+                        'field_name' => $item->field_name, 'predicted_value' => $item->predicted_value,
+                        'corrected_value' => $item->actual_value, 'confidence_score' => $item->confidence_score,
+                        'correction_status' => $item->correction_status,
+                        'timestamp' => $item->created_at ? $item->created_at->toIso8601String() : null,
+                    ], JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE);
+                    $first = false;
+                }
+                echo ']}';
+            }, 'ai_training_dataset_' . $filenameTime . '.json', ['Content-Type' => 'application/json']);
         }
 
         // Default CSV streaming
-        $filename = 'ai_retraining_feedback_' . now()->format('Ymd_His') . '.csv';
+        $filename = 'ai_retraining_feedback_' . $filenameTime . '.csv';
         $headers = [
             'Content-Type' => 'text/csv',
             'Content-Disposition' => "attachment; filename=\"{$filename}\"",
@@ -251,34 +303,28 @@ class ModelEvaluationController extends Controller
             'Expires' => '0',
         ];
 
-        $callback = function () use ($feedbacks) {
+        $callback = function () use ($feedbackQuery) {
             $file = fopen('php://output', 'w');
             fputcsv($file, [
                 'Feedback ID',
                 'Voucher / Claim ID',
-                'Receipt Reference',
-                'Staff User',
                 'Field Name',
                 'AI Predicted Value',
                 'Corrected / Actual Value',
                 'Confidence Score (%)',
                 'Correction Status',
-                'Extracted Raw Text Sample',
                 'Created At',
             ]);
 
-            foreach ($feedbacks as $fb) {
+            foreach ($feedbackQuery->cursor() as $fb) {
                 fputcsv($file, [
                     $fb->id,
                     $fb->claim_id ? "CLM-{$fb->claim_id}" : 'N/A',
-                    $fb->receipt_reference ?? 'N/A',
-                    $fb->user->name ?? 'Staff User',
                     $fb->field_name,
                     $fb->predicted_value,
                     $fb->actual_value,
                     number_format($fb->confidence_score ?? 88.5, 2),
                     $fb->correction_status,
-                    $fb->raw_text_sample ? substr($fb->raw_text_sample, 0, 300) : '',
                     $fb->created_at ? $fb->created_at->format('Y-m-d H:i:s') : '',
                 ]);
             }

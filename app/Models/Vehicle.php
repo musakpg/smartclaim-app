@@ -20,6 +20,8 @@ class Vehicle extends Model
         'engine_capacity',        // e.g. 1500, 150
         'ownership_type',         // 'personal' or 'company'
         'roadtax_expiry',
+        'pending_roadtax_expiry',
+        'pending_roadtax_document_path',
         'grant_document_path',
         'roadtax_document_path',
         'status',                 // 'Active', 'Inactive'
@@ -32,6 +34,7 @@ class Vehicle extends Model
 
     protected $casts = [
         'roadtax_expiry' => 'date',
+        'pending_roadtax_expiry' => 'date',
         'approved_at' => 'datetime',
     ];
 
@@ -119,6 +122,7 @@ class Vehicle extends Model
     {
         return $this->status === 'Active'
             && $this->approval_status === 'Approved'
+            && $this->roadtax_renewal_status !== 'Pending_Review'
             && !$this->is_expired;
     }
 }

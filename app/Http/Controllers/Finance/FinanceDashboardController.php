@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Models\User;
+use App\Models\CashAdvance;
 use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -26,7 +27,7 @@ class FinanceDashboardController extends Controller
                 $q->where('is_demo', false)->orWhereNull('is_demo');
             });
         }
-        $claims = $claimsQuery->get();
+        $claims = $claimsQuery->take(100)->get();
 
         $countQuery = Claim::query();
         if ($isDemo) {
@@ -70,6 +71,21 @@ class FinanceDashboardController extends Controller
             $dashboardLineData[] = isset($monthlyExpenses[$m]) ? (float) $monthlyExpenses[$m] : 0.0;
         }
 
+        $auditBase = (clone $countQuery)->whereIn('status', ['Pending', 'Pre-Approved']);
+        $auditingPreview = (clone $auditBase)->with('user')->latest('updated_at')->take(3)->get();
+        $auditingCount = (clone $auditBase)->count();
+        $readyBase = (clone $countQuery)->where('status', 'Approved');
+        $disbursementReadyPreview = (clone $readyBase)->with('user')->latest('updated_at')->take(3)->get();
+        $disbursementReadyCount = (clone $readyBase)->count();
+        $disbursementReadyTotal = (float) (clone $readyBase)->sum('amount');
+        $openAdvancesQuery = CashAdvance::query()
+            ->whereIn('status', ['DISBURSED_ACTIVE', 'PARTIALLY_RECONCILED'])
+            ->where('remaining_balance', '>', 0)
+            ->whereHas('user', fn ($q) => $q->where('is_demo', $isDemo));
+        $cashAdvanceReconciliationCount = (clone $openAdvancesQuery)->count();
+        $cashAdvanceOutstandingTotal = (float) (clone $openAdvancesQuery)->sum('remaining_balance');
+        $cashAdvancePreview = (clone $openAdvancesQuery)->with('user')->orderByDesc('remaining_balance')->take(3)->get();
+
         return view('finance.dashboard', compact(
             'claims',
             'pendingCount',
@@ -79,7 +95,10 @@ class FinanceDashboardController extends Controller
             'totalApprovedFundsCount',
             'totalApprovedFundsSum',
             'rejectedCount',
-            'dashboardLineData'
+            'dashboardLineData',
+            'auditingPreview', 'auditingCount',
+            'disbursementReadyPreview', 'disbursementReadyCount', 'disbursementReadyTotal',
+            'cashAdvancePreview', 'cashAdvanceReconciliationCount', 'cashAdvanceOutstandingTotal'
         ));
     }
 

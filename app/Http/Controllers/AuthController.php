@@ -222,7 +222,7 @@ class AuthController extends Controller
 
             $resetUrl = url('/reset-password/' . $token . '?email=' . urlencode($email));
 
-            Log::info("SmartClaim: Password reset link generated for {$email}: {$resetUrl}");
+            Log::info("SmartClaim: Password reset requested for {$email}.");
 
             $mailable = new ResetPasswordMail($user, $resetUrl);
             \App\Services\EmailDeliveryService::sendMailable($user->email, $mailable);
@@ -285,7 +285,6 @@ class AuthController extends Controller
         $user = User::where('email', $email)->first();
         if ($user) {
             $user->password = Hash::make($request->password);
-            $user->is_active = true;
             $user->save();
 
             DB::table('password_reset_tokens')->where('email', $email)->delete();

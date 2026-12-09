@@ -5,6 +5,9 @@ namespace App\Http\Controllers\Manager;
 use App\Http\Controllers\Controller;
 use App\Models\Claim;
 use App\Models\ExpensePolicy;
+use App\Models\Vehicle;
+use App\Models\CashAdvance;
+use App\Services\AiHealthMetricsService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 
@@ -13,7 +16,7 @@ class ManagerDashboardController extends Controller
     /**
      * Display Executive Manager dashboard overview.
      */
-    public function managerIndex()
+    public function managerIndex(AiHealthMetricsService $aiHealthMetricsService)
     {
         $isDemo = (bool) (auth()->user()->is_demo ?? false);
         $countQuery = Claim::query();
@@ -54,12 +57,34 @@ class ManagerDashboardController extends Controller
 
         $managerLineData = array_values($monthlyExpenditures);
 
+        $scopeDemo = function ($query) use ($isDemo) {
+            return $isDemo
+                ? $query->where('is_demo', true)
+                : $query->where(function ($q) { $q->where('is_demo', false)->orWhereNull('is_demo'); });
+        };
+        $verificationBase = $scopeDemo(Claim::with('user')->whereIn('status', ['Pending', 'Pre-Approved', 'Pending Manager']));
+        $verificationCount = (clone $verificationBase)->count();
+        $verificationPreview = (clone $verificationBase)->latest('updated_at')->take(3)->get();
+        $fleetBase = Vehicle::with('user')->where('ownership_type', 'personal')->where('approval_status', 'Pending')
+            ->whereHas('user', fn ($q) => $q->where('is_demo', $isDemo));
+        $fleetCount = (clone $fleetBase)->count();
+        $fleetPreview = (clone $fleetBase)->latest()->take(3)->get();
+        $advanceBase = CashAdvance::with('user')->whereIn('status', ['PENDING_MANAGER', 'PENDING_APPROVAL', 'Pending'])
+            ->whereHas('user', fn ($q) => $q->where('is_demo', $isDemo));
+        $cashAdvanceCount = (clone $advanceBase)->count();
+        $cashAdvancePreview = (clone $advanceBase)->latest()->take(3)->get();
+        $aiHealthMetrics = $aiHealthMetricsService->summary($isDemo);
+
         return view('manager.dashboard', compact(
             'preApprovedCount',
             'approvedCount',
             'rejectedCount',
             'totalReviewCount',
-            'managerLineData'
+            'managerLineData',
+            'verificationPreview', 'verificationCount',
+            'fleetPreview', 'fleetCount',
+            'cashAdvancePreview', 'cashAdvanceCount',
+            'aiHealthMetrics'
         ));
     }
 

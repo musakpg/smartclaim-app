@@ -17,15 +17,15 @@
             </div>
 
             <!-- Search Filter -->
-            <form method="GET" action="{{ route('manager.price_intelligence') }}" class="flex items-center gap-2">
-                <div class="relative">
+            <form method="GET" action="{{ route('manager.price_intelligence') }}" class="flex items-center gap-2 w-full sm:w-auto">
+                <div class="relative flex-1 sm:flex-none">
                     <i class="fa-solid fa-magnifying-glass absolute left-3 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
                     <input type="text" name="search" value="{{ $search }}"
                         placeholder="Search item (e.g. Ayam, Kertas)..."
-                        class="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none w-64 shadow-2xs">
+                        class="pl-9 pr-4 py-2 bg-white border border-slate-200 rounded-xl text-xs font-bold text-slate-700 outline-none w-full sm:w-64 shadow-2xs">
                 </div>
                 <button type="submit"
-                    class="px-3.5 py-2 bg-slate-900 text-white rounded-xl text-xs font-bold hover:bg-slate-800 transition cursor-pointer">Filter</button>
+                    class="px-3.5 py-2 bg-indigo-600 text-white rounded-xl text-xs font-bold hover:bg-indigo-700 transition cursor-pointer shrink-0">Filter</button>
             </form>
         </div>
     </div>

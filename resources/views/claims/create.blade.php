@@ -20,6 +20,19 @@
                     </p>
                 </div>
 
+                <!-- Compact 2-Step Progress Reassurance Banner -->
+                <div class="flex items-center gap-2 sm:gap-3 px-3.5 py-2.5 rounded-2xl bg-blue-50/70 border border-blue-100 text-[11px] font-semibold text-blue-900">
+                    <span class="inline-flex items-center gap-1.5 shrink-0">
+                        <span class="w-5 h-5 rounded-full bg-blue-600 text-white font-black text-[10px] inline-flex items-center justify-center">1</span>
+                        <span x-text="activeForm === 'Receipt' ? 'Upload Receipt' : 'Pick Route & Vehicle'">Upload Receipt</span>
+                    </span>
+                    <i class="fa-solid fa-arrow-right text-[10px] text-blue-400 shrink-0"></i>
+                    <span class="inline-flex items-center gap-1.5 shrink-0">
+                        <span class="w-5 h-5 rounded-full bg-white text-blue-700 border border-blue-200 font-black text-[10px] inline-flex items-center justify-center">2</span>
+                        <span>Review &amp; Submit</span>
+                    </span>
+                </div>
+
                 <!-- Form Type Switcher Toggle -->
                 <div class="flex items-center p-1 bg-slate-200/60 rounded-xl w-full shadow-3xs text-xs mb-2">
                     <button type="button" @click="switchForm('Receipt')"
@@ -210,9 +223,15 @@
                                         <input type="text" id="amount_input"
                                             @input.debounce.250ms="checkDuplicateAndPopup()" placeholder="0.00"
                                             :required="activeForm === 'Receipt'"
-                                            class="w-full pl-11 pr-4 py-2.5 md:py-3 bg-white border border-slate-200 rounded-xl outline-none text-xs md:text-sm shadow-2xs font-bold font-mono">
+                                            :class="(activeForm === 'Receipt' && imagePreview && !isExtracting && parseFloat(amount || 0) <= 0) ? 'border-amber-400 bg-amber-50/50 ring-2 ring-amber-200' : 'border-slate-200 bg-white'"
+                                            class="w-full pl-11 pr-4 py-2.5 md:py-3 rounded-xl outline-none text-xs md:text-sm shadow-2xs font-bold font-mono transition-all">
                                         <input type="hidden" name="amount" x-model="amount">
                                     </div>
+                                    <p x-show="activeForm === 'Receipt' && imagePreview && !isExtracting && parseFloat(amount || 0) <= 0" x-cloak
+                                        class="text-[11px] font-bold text-amber-700 bg-amber-50 border border-amber-200 rounded-xl px-3 py-1.5 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-triangle-exclamation text-amber-600 shrink-0"></i>
+                                        <span>OCR detected RM 0.00 — please verify and enter the receipt total before submitting.</span>
+                                    </p>
                                 </div>
 
                                 <div class="space-y-1.5">
@@ -673,8 +692,8 @@
             return {
                 isMobileSidebarOpen: false,
                 isSubmitting: false,
-                activeForm: @json(old('claim_type', request('type') === 'Mileage' ? 'Mileage' : 'Receipt')),
-                selectedVehicleId: @json(old('vehicle_id', '')),
+                activeForm: @json(old('claim_type', $selectedClaimType ?? (strtolower((string) request('type')) === 'mileage' ? 'Mileage' : 'Receipt'))),
+                selectedVehicleId: @json(old('vehicle_id', $selectedVehicleId ? (string) $selectedVehicleId : '')),
                 vehicleType: @json(old('vehicle_type', 'Car')),
                 vehiclePlate: @json(old('vehicle_plate_number', '')),
                 currentRate: 0.60,

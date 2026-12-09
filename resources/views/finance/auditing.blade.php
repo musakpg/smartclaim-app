@@ -69,8 +69,30 @@
                                                 CLM-{{ $claim->claim_id }}
                                             </td>
 
-                                            <td class="py-3.5 px-3.5 xl:px-4 font-bold text-slate-950 max-w-[160px] truncate" title="{{ $claim->claim_type === 'Mileage' ? ($claim->title ?? 'Travel Allowance Claim') : $claim->merchant_name }}">
-                                                {{ $claim->claim_type === 'Mileage' ? ($claim->title ?? 'Travel Allowance Claim') : $claim->merchant_name }}
+                                            <td class="py-3.5 px-3.5 xl:px-4 font-bold text-slate-950 max-w-[200px]" title="{{ $claim->claim_type === 'Mileage' ? ($claim->title ?? 'Travel Allowance Claim') : $claim->merchant_name }}">
+                                                <span class="block truncate">{{ $claim->claim_type === 'Mileage' ? ($claim->title ?? 'Travel Allowance Claim') : $claim->merchant_name }}</span>
+                                                @php $ib = $claim->integrity_badges ?? null; @endphp
+                                                @if(is_array($ib))
+                                                    <div class="flex flex-wrap items-center gap-1 mt-1 font-sans">
+                                                        @php $shaState = $ib['sha256']['state'] ?? 'unknown'; @endphp
+                                                        @if($claim->claim_type !== 'Mileage')
+                                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border {{ $shaState === 'verified' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : ($shaState === 'mismatch' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-50 text-slate-500 border-slate-200') }}">
+                                                                <i class="fa-solid {{ $shaState === 'verified' ? 'fa-shield-check' : ($shaState === 'mismatch' ? 'fa-triangle-exclamation' : 'fa-circle-question') }} mr-0.5"></i>{{ $ib['sha256']['label'] ?? 'Unverified' }}
+                                                            </span>
+                                                        @endif
+                                                        @if(($ib['soft_duplicate']['state'] ?? null) === 'warning')
+                                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold bg-amber-50 text-amber-800 border border-amber-300">
+                                                                <i class="fa-solid fa-clone mr-0.5"></i>{{ $ib['soft_duplicate']['label'] ?? 'Soft-Duplicate' }}@if(!empty($ib['soft_duplicate']['matched_claim_id'])) (CLM-{{ $ib['soft_duplicate']['matched_claim_id'] }})@endif
+                                                            </span>
+                                                        @endif
+                                                        @if($claim->claim_type === 'Mileage')
+                                                            @php $milState = $ib['mileage']['state'] ?? 'unknown'; @endphp
+                                                            <span class="px-1.5 py-0.5 rounded text-[9px] font-bold border {{ $milState === 'verified' ? 'bg-blue-50 text-blue-700 border-blue-200' : ($milState === 'review' ? 'bg-amber-50 text-amber-700 border-amber-200' : 'bg-slate-50 text-slate-500 border-slate-200') }}">
+                                                                <i class="fa-solid fa-route mr-0.5"></i>{{ $ib['mileage']['label'] ?? 'Route Check' }}
+                                                            </span>
+                                                        @endif
+                                                    </div>
+                                                @endif
                                             </td>
 
                                             <td class="py-3.5 px-3.5 xl:px-4 font-mono text-slate-500">
@@ -152,6 +174,26 @@
                     <h3 class="text-base font-bold text-slate-900"
                         x-text="'CLM-' + activeClaim.claim_id + ' | ' + (activeClaim.claim_type === 'Mileage' ? (activeClaim.title ? activeClaim.title : 'Mileage Request Packet') : activeClaim.merchant_name)">
                     </h3>
+                </div>
+
+                <!-- Automated Integrity & XAI Strip -->
+                <div x-show="activeClaim && activeClaim.integrity_badges" x-cloak
+                    class="flex flex-wrap items-center gap-2 p-3 rounded-2xl bg-slate-50 border border-slate-200/80 text-[11px] font-bold">
+                    <span class="text-[10px] uppercase tracking-wider text-slate-400 mr-1">Integrity:</span>
+                    <template x-if="activeClaim?.integrity_badges?.sha256 && activeClaim.claim_type !== 'Mileage'">
+                        <span class="px-2 py-0.5 rounded-lg border"
+                            :class="activeClaim.integrity_badges.sha256.state === 'verified' ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : (activeClaim.integrity_badges.sha256.state === 'mismatch' ? 'bg-rose-50 text-rose-700 border-rose-200' : 'bg-slate-100 text-slate-600 border-slate-200')"
+                            x-text="activeClaim.integrity_badges.sha256.label"></span>
+                    </template>
+                    <template x-if="activeClaim?.integrity_badges?.soft_duplicate?.state === 'warning'">
+                        <span class="px-2 py-0.5 rounded-lg bg-amber-50 text-amber-800 border border-amber-300"
+                            x-text="(activeClaim.integrity_badges.soft_duplicate.label || 'Soft-Duplicate Warning') + (activeClaim.integrity_badges.soft_duplicate.matched_claim_id ? ' — Matches CLM-' + activeClaim.integrity_badges.soft_duplicate.matched_claim_id : '')"></span>
+                    </template>
+                    <template x-if="activeClaim?.integrity_badges?.mileage && activeClaim.claim_type === 'Mileage'">
+                        <span class="px-2 py-0.5 rounded-lg border"
+                            :class="activeClaim.integrity_badges.mileage.state === 'verified' ? 'bg-blue-50 text-blue-700 border-blue-200' : 'bg-amber-50 text-amber-700 border-amber-200'"
+                            x-text="activeClaim.integrity_badges.mileage.label"></span>
+                    </template>
                 </div>
 
                 <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 bg-slate-50 p-3 rounded-2xl border border-slate-100 text-xs">

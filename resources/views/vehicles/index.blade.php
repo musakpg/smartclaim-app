@@ -135,6 +135,11 @@
                                     <p class="font-mono font-bold text-slate-800">
                                         {{ $vehicle->roadtax_expiry ? $vehicle->roadtax_expiry->format('d M Y') : 'N/A' }}
                                     </p>
+                                    @if(($vehicle->roadtax_renewal_status ?? null) === 'Pending_Review')
+                                        <span class="inline-flex items-center gap-1 mt-1 px-2 py-0.5 rounded-md bg-amber-50 text-amber-800 border border-amber-200 text-[10px] font-bold">
+                                            <i class="fa-solid fa-clock"></i> Pending Renewal Review
+                                        </span>
+                                    @endif
                                 </div>
 
                                 <!-- Rejection Reason Box (Visible Only When Rejected by Manager) -->
@@ -168,7 +173,13 @@
                             </div>
 
                             <!-- Dynamic Action Footer Based on Approval and Expiry Status -->
-                            <div class="pt-3 border-t border-slate-100 flex items-center justify-between gap-2">
+                            <div class="pt-3 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2">
+                                @if($vehicle->approval_status === 'Approved' && !$vehicle->is_expired && ($vehicle->roadtax_renewal_status ?? null) !== 'Pending_Review')
+                                    <a href="{{ route('claims.create', ['type' => 'mileage', 'vehicle_id' => $vehicle->vehicle_id]) }}"
+                                        class="w-full py-2 px-3 text-center bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold rounded-xl transition-all inline-flex items-center justify-center gap-1.5 shadow-2xs">
+                                        <i class="fa-solid fa-route text-[11px]"></i> Use for Mileage Claim
+                                    </a>
+                                @endif
                                 @if($vehicle->can_be_edited)
                                     <a href="{{ route('vehicles.edit', $vehicle->vehicle_id) }}"
                                         class="flex-1 py-2 text-center bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all">

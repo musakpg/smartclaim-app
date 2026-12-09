@@ -2,18 +2,18 @@
 
 <!-- Mobile Top Header Bar -->
 <header
-    class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-40 shadow-xs w-full shrink-0">
-    <div class="flex items-center gap-2.5 min-w-0">
-        <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
+    class="lg:hidden bg-white border-b border-slate-200 px-3 sm:px-4 py-3 flex items-center justify-between gap-2 sticky top-0 z-40 shadow-xs w-full shrink-0">
+    <div class="flex items-center gap-2 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-emerald-600 text-white flex items-center justify-center shadow-xs shrink-0">
             <i class="fa-solid fa-wallet text-sm"></i>
         </div>
         <div class="min-w-0">
             <span class="text-sm font-black text-slate-900 tracking-tight leading-none block truncate">SmartClaim</span>
-            <span class="text-[9px] font-bold text-slate-400 tracking-wider uppercase block truncate">FINANCE PORTAL</span>
+            <span class="text-[9px] font-bold text-emerald-600 tracking-wider uppercase block truncate">FINANCE PORTAL</span>
         </div>
     </div>
 
-    <div class="flex items-center gap-2 shrink-0">
+    <div class="flex items-center gap-1.5 sm:gap-2 shrink-0">
         <div class="lg:hidden">
             <x-system-clock />
         </div>
@@ -50,12 +50,12 @@
     <!-- Brand Header -->
     <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between shrink-0">
         <div class="flex items-center gap-3">
-            <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
+            <div class="w-9 h-9 rounded-xl bg-emerald-600 text-white flex items-center justify-center shrink-0 shadow-xs">
                 <i class="fa-solid fa-wallet text-base"></i>
             </div>
             <div>
                 <h1 class="font-extrabold text-slate-900 text-base tracking-tight leading-tight">SmartClaim</h1>
-                <p class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">AERO ART FINANCE PORTAL</p>
+                <p class="text-[10px] font-bold text-emerald-600 tracking-wider uppercase">AERO ART FINANCE PORTAL</p>
             </div>
         </div>
 
@@ -69,7 +69,7 @@
     <nav class="flex-1 px-4 py-4 space-y-1.5 overflow-y-auto text-xs font-semibold" style="scrollbar-gutter: stable;">
 
         <a href="{{ route('finance.dashboard') }}"
-            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('finance.dashboard') ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('finance.dashboard') ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-emerald-50/70 hover:text-emerald-700' }}">
             <i class="fa-solid fa-chart-pie text-sm w-4 text-center"></i>
             <span>Finance Dashboard</span>
         </a>
@@ -122,20 +122,20 @@
         </div>
 
         <a href="{{ route('finance.disbursement') }}"
-            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('finance.disbursement*') ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('finance.disbursement*') ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-emerald-50/70 hover:text-emerald-700' }}">
             <i class="fa-solid fa-money-bill-transfer text-sm w-4 text-center"></i>
             <span>Payment Disbursement</span>
         </a>
 
         <a href="{{ route('finance.cash-advances.index') }}"
-            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('finance.cash-advances.index') ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('finance.cash-advances.index') ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-emerald-50/70 hover:text-emerald-700' }}">
             <i class="fa-solid fa-wallet text-sm w-4 text-center"></i>
             <span>Cash Advance Reconciliation</span>
         </a>
 
         <!-- 4. BENEFICIARY STAFF DIRECTORY -->
         <a href="{{ route('finance.staff_directory') }}"
-            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('finance.staff_directory*') ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
+            class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-all duration-150 {{ request()->routeIs('finance.staff_directory*') ? 'bg-emerald-600 text-white shadow-xs' : 'text-slate-600 hover:bg-emerald-50/70 hover:text-emerald-700' }}">
             <i class="fa-solid fa-users-viewfinder text-sm w-4 text-center"></i>
             <span>Staff Directory</span>
         </a>

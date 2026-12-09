@@ -247,8 +247,8 @@ class VehicleController extends Controller
 
         $roadtaxPath = $request->file('new_roadtax_document')->store('vehicles/roadtax', 'private');
 
-        $vehicle->roadtax_expiry = $request->new_roadtax_expiry;
-        $vehicle->roadtax_document_path = $roadtaxPath;
+        $vehicle->pending_roadtax_expiry = $request->new_roadtax_expiry;
+        $vehicle->pending_roadtax_document_path = $roadtaxPath;
         $vehicle->roadtax_renewal_status = 'Pending_Review';
         $vehicle->save();
 

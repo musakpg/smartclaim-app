@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Models\CashAdvance;
 use App\Services\NotificationService;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 
 class CashAdvanceApprovalController extends Controller
 {
@@ -31,10 +32,19 @@ class CashAdvanceApprovalController extends Controller
             'manager_remarks' => 'nullable|string',
         ]);
 
-        $advance = CashAdvance::with('user')->findOrFail($id);
-        $advance->status = $request->status;
-        $advance->manager_remarks = $request->manager_remarks;
-        $advance->save();
+        $advance = DB::transaction(function () use ($id, $request) {
+            $advance = CashAdvance::with('user')->lockForUpdate()->findOrFail($id);
+            if ($advance->status !== 'PENDING_APPROVAL') {
+                return null;
+            }
+            $advance->status = $request->status;
+            $advance->manager_remarks = $request->manager_remarks;
+            $advance->save();
+            return $advance;
+        });
+        if (!$advance) {
+            return redirect()->back()->withErrors(['error' => 'This cash advance has already been reviewed. Refresh the queue before retrying.']);
+        }
 
         $statusLabel = $request->status === 'DISBURSED_ACTIVE' ? 'Approved & Disbursed' : 'Rejected';
         $notifType = $request->status === 'DISBURSED_ACTIVE' ? 'success' : 'danger';

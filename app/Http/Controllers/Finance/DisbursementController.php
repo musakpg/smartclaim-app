@@ -52,11 +52,22 @@ class DisbursementController extends Controller
         $totalPendingAmount = (clone $pendingQuery)->sum('amount');
         $totalSettledAmount = (clone $settledQuery)->sum('amount');
 
+        $pendingUserIds = $pendingDisbursements->getCollection()->pluck('user_id')->filter()->unique()->values();
+        $openAdvancesByUser = CashAdvance::query()
+            ->select('user_id', DB::raw('COUNT(*) as open_count'), DB::raw('SUM(remaining_balance) as open_balance'))
+            ->whereIn('user_id', $pendingUserIds)
+            ->whereIn('status', ['DISBURSED_ACTIVE', 'PARTIALLY_RECONCILED'])
+            ->where('remaining_balance', '>', 0)
+            ->groupBy('user_id')
+            ->get()
+            ->keyBy('user_id');
+
         return view('finance.disbursement', compact(
             'pendingDisbursements',
             'settledDisbursements',
             'totalPendingAmount',
             'totalSettledAmount',
+            'openAdvancesByUser',
             'tab'
         ));
     }
@@ -100,10 +111,17 @@ class DisbursementController extends Controller
                     return redirect()->back()->withErrors(['error' => 'No active cash advance found for contra settlement.']);
                 }
 
-                $deduction = min($claim->amount, $advance->remaining_balance);
+                $claimCents = (int) round(((float) $claim->amount) * 100);
+                $balanceCents = (int) round(((float) $advance->remaining_balance) * 100);
+                $settledCents = (int) round(((float) $advance->settled_amount) * 100);
+                $deductionCents = min($claimCents, $balanceCents);
+                $deduction = $deductionCents / 100;
                 $originalStatus = $advance->status;
                 $originalBalance = $advance->remaining_balance;
-                $advance->remaining_balance -= $deduction;
+                $originalSettled = $advance->settled_amount;
+                $newBalanceCents = max(0, $balanceCents - $deductionCents);
+                $advance->remaining_balance = number_format($newBalanceCents / 100, 2, '.', '');
+                $advance->settled_amount = number_format(($settledCents + $deductionCents) / 100, 2, '.', '');
 
                 if ($advance->remaining_balance <= 0) {
                     $advance->status = 'CLEARED';
@@ -116,8 +134,8 @@ class DisbursementController extends Controller
                     AuditLog::log(
                         'CONTRA_ADJUSTMENT',
                         $claim->claim_id,
-                        ['remaining_balance' => $originalBalance, 'status' => $originalStatus],
-                        ['remaining_balance' => $advance->remaining_balance, 'status' => $advance->status, 'deducted_amount' => $deduction],
+                        ['remaining_balance' => $originalBalance, 'settled_amount' => $originalSettled, 'status' => $originalStatus],
+                        ['remaining_balance' => $advance->remaining_balance, 'settled_amount' => $advance->settled_amount, 'status' => $advance->status, 'deducted_amount' => number_format($deduction, 2, '.', '')],
                         auth()->id(),
                         'Cash Advance',
                         'CashAdvance',
@@ -209,8 +227,9 @@ class DisbursementController extends Controller
             $paymentRef = strtoupper(trim($request->input('payment_reference')));
             $claimIds = $request->input('claim_ids');
 
-            DB::transaction(function () use ($claimIds, $paymentRef, $proofPath, $now) {
-                $claims = Claim::whereIn('claim_id', $claimIds)->where('status', 'Approved')->lockForUpdate()->get();
+            $settledCount = DB::transaction(function () use ($claimIds, $paymentRef, $proofPath, $now) {
+                $claims = Claim::whereIn('claim_id', array_values(array_unique($claimIds)))
+                    ->where('status', 'Approved')->lockForUpdate()->get();
 
                 foreach ($claims as $claim) {
                     $claim->update([
@@ -246,10 +265,16 @@ class DisbursementController extends Controller
                         // Suppress individual device notification drops
                     }
                 }
+
+                return $claims->count();
             });
 
+            if ($settledCount === 0) {
+                return redirect()->back()->withErrors(['error' => 'No submitted vouchers remained eligible for settlement.']);
+            }
+
             return redirect()->route('finance.disbursement', ['tab' => 'settled'])
-                ->with('success', 'Batch disbursement successfully processed for ' . count($claimIds) . ' voucher(s).');
+                ->with('success', 'Batch disbursement successfully processed for ' . $settledCount . ' voucher(s).');
 
         } catch (\Throwable $e) {
             Log::error('Batch Disbursement Error: ' . $e->getMessage());

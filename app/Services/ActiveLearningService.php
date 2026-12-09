@@ -2,96 +2,71 @@
 
 namespace App\Services;
 
+use App\Models\AiFeedback;
 use App\Models\AiLearningFeedback;
+use App\Models\Category;
+use App\Models\MerchantCategoryRule;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 
 class ActiveLearningService
 {
-    /**
-     * Map target category labels to dictionary keys.
-     */
-    private static $categoryKeyMap = [
-        'Meals & Entertainment' => 'meals',
-        'Fuel / Automotive' => 'transport',
-        'Office Supplies' => 'supplies',
-        'Accommodations' => 'accommodations'
-    ];
-
-    /**
-     * Detect discrepancies and log human corrections for active dictionary adaptation.
-     */
+    /** Keep the legacy feedback ledger, but only promote rules from claim-linked corrections. */
     public static function processFeedback(?int $userId, ?string $merchant, string $predicted, string $corrected, ?string $rawText): void
     {
-        if (empty($predicted) || empty($corrected) || $predicted === $corrected || $predicted === 'Unassigned') {
-            return;
-        }
-
+        if (empty($predicted) || empty($corrected) || $predicted === $corrected || $predicted === 'Unassigned') return;
         try {
-            // Extract meaningful tokens (word length > 3, exclude numbers and generic terms)
-            $cleanText = strtolower($rawText ?? '');
-            $tokens = preg_split('/[^a-z]/', $cleanText, -1, PREG_SPLIT_NO_EMPTY);
-
+            $tokens = preg_split('/[^a-z]/', strtolower($rawText ?? ''), -1, PREG_SPLIT_NO_EMPTY);
             $stopwords = ['total', 'amount', 'invoice', 'receipt', 'cash', 'change', 'date', 'time', 'card', 'payment', 'thank', 'welcome', 'kuala', 'lumpur', 'johor', 'selangor', 'sdn', 'bhd'];
-            $meaningfulTokens = array_values(array_unique(array_filter($tokens, fn($t) => strlen($t) >= 4 && !in_array($t, $stopwords))));
-
+            $keywords = array_values(array_unique(array_filter($tokens, fn ($token) => strlen($token) >= 4 && !in_array($token, $stopwords, true))));
             AiLearningFeedback::create([
-                'user_id' => $userId,
-                'merchant_name' => $merchant,
-                'predicted_category' => $predicted,
-                'corrected_category' => $corrected,
-                'raw_text_sample' => substr($rawText ?? '', 0, 1000),
-                'extracted_keywords' => array_slice($meaningfulTokens, 0, 15),
-                'is_applied' => true
+                'user_id' => $userId, 'merchant_name' => $merchant, 'predicted_category' => $predicted,
+                'corrected_category' => $corrected, 'raw_text_sample' => substr($rawText ?? '', 0, 1000),
+                'extracted_keywords' => array_slice($keywords, 0, 15), 'is_applied' => false,
             ]);
-
-            Log::info("Active Learning Loop: Captured correction [{$predicted} -> {$corrected}] from merchant [{$merchant}].");
-
-            // Automatically update the targeted Category model
-            if (!empty($corrected)) {
-                $targetCategory = \App\Models\Category::where('name', $corrected)->orWhere('code', $corrected)->first();
-                $merchantToken = $merchant ? strtolower(trim($merchant)) : null;
-
-                if ($targetCategory && $merchantToken && strlen($merchantToken) > 2) {
-                    // Explode, trim, and normalize existing keywords
-                    $currentKeywords = array_map('trim', explode(',', strtolower($targetCategory->keywords ?? '')));
-
-                    if (!in_array($merchantToken, $currentKeywords)) {
-                        $newKeywords = rtrim($targetCategory->keywords, ', ') . ', ' . $merchantToken;
-                        $targetCategory->keywords = trim(trim($newKeywords), ',');
-                        $targetCategory->save();
-                        
-                        Log::info("Active Learning: Appended '{$merchantToken}' to category {$targetCategory->code} keywords.");
-                    }
-                }
-            }
         } catch (\Throwable $e) {
-            Log::error("Active Learning Error: " . $e->getMessage());
+            Log::warning('AI correction evidence could not be recorded.', ['exception' => get_class($e)]);
         }
     }
 
-    /**
-     * Fetch dynamic weights learned from user corrections to blend with base TF-IDF dictionary.
-     */
-    public static function getDynamicKeywordWeights(): array
+    public static function normalizeMerchant(?string $merchant): string
     {
-        $feedbacks = AiLearningFeedback::where('is_applied', true)->get();
-        $weights = [
-            'meals' => [],
-            'transport' => [],
-            'supplies' => []
-        ];
+        return preg_replace('/[^\pL\pN]+/u', '', mb_strtolower(trim((string) $merchant))) ?? '';
+    }
 
-        foreach ($feedbacks as $fb) {
-            $catKey = self::$categoryKeyMap[$fb->corrected_category] ?? null;
-            if (!$catKey || !isset($weights[$catKey]))
-                continue;
+    /** Promote only when two distinct claims agree and there is no conflicting category. */
+    public static function promoteMerchantRule(int $claimId, ?string $merchant): void
+    {
+        $normalized = self::normalizeMerchant($merchant);
+        if (strlen($normalized) < 3) return;
 
-            $words = $fb->extracted_keywords ?? [];
-            foreach ($words as $word) {
-                $weights[$catKey][$word] = ($weights[$catKey][$word] ?? 2.0) + 0.5;
-            }
+        $corrections = AiFeedback::query()->where('field_name', 'category')
+            ->where('correction_status', 'corrected_by_staff')->where('normalized_merchant', $normalized)
+            ->get(['claim_id', 'actual_value']);
+        $categoryValues = $corrections->pluck('actual_value')->map(fn ($value) => mb_strtolower(trim((string) $value)))->unique();
+        $support = $corrections->pluck('claim_id')->filter()->unique()->count();
+        if ($categoryValues->count() !== 1) {
+            DB::table('merchant_category_rules')->where('normalized_merchant', $normalized)->delete();
+            return;
         }
+        if ($support < 2) return;
 
-        return $weights;
+        $categoryValue = $corrections->first()->actual_value;
+        $category = Category::query()->where('is_active', true)->where(fn ($q) => $q->where('name', $categoryValue)->orWhere('code', $categoryValue))->first();
+        if (!$category) return;
+        $label = $merchant;
+
+        DB::table('merchant_category_rules')->updateOrInsert(
+            ['normalized_merchant' => $normalized],
+            ['merchant_label' => mb_substr((string) $label, 0, 191), 'category_id' => $category->id,
+                'support_count' => $support, 'last_confirmed_at' => now(), 'updated_at' => now(), 'created_at' => now()]
+        );
+    }
+
+    public static function merchantRuleFor(?string $merchant): ?MerchantCategoryRule
+    {
+        $normalized = self::normalizeMerchant($merchant);
+        if (strlen($normalized) < 3) return null;
+        return MerchantCategoryRule::with('category')->where('normalized_merchant', $normalized)->where('support_count', '>=', 2)->first();
     }
 }

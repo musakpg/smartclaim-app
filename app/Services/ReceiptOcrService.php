@@ -4,6 +4,7 @@ namespace App\Services;
 
 use App\Models\Category;
 use App\Models\Claim;
+use App\Services\ActiveLearningService;
 use Google\Cloud\Vision\V1\AnnotateImageRequest;
 use Google\Cloud\Vision\V1\BatchAnnotateImagesRequest;
 use Google\Cloud\Vision\V1\Feature;
@@ -87,14 +88,20 @@ class ReceiptOcrService
 
             // Call Google Cloud Vision API
             $apiKey = config('services.google_vision.api_key');
+            $visionStarted = microtime(true);
+            $visionFallback = false;
             if (!empty($apiKey)) {
                 $extractedText = $this->callVisionApi($imageData, $apiKey);
             }
 
             // SDK Annotator Client Fallback
             if (empty($extractedText)) {
+                $visionFallback = true;
                 $extractedText = $this->callVisionSdkFallback($imageData);
             }
+            ProviderHealthService::record('google_vision', 'document_text_detection',
+                $extractedText !== '' ? ($visionFallback ? 'fallback' : 'success') : 'error',
+                (int) round((microtime(true) - $visionStarted) * 1000), $visionFallback);
 
             if (file_exists($fullImagePath)) {
                 unlink($fullImagePath);
@@ -450,6 +457,11 @@ class ReceiptOcrService
      */
     protected function predictCategory(string $merchantName, string $extractedText): string
     {
+        $merchantRule = ActiveLearningService::merchantRuleFor($merchantName);
+        if ($merchantRule && $merchantRule->category && $merchantRule->category->is_active) {
+            return $merchantRule->category->name;
+        }
+
         $activeCategories = Category::where('is_active', true)->get();
         $idfDictionary = [];
         $categoryScores = [];

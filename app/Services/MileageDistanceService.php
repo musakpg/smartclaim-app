@@ -14,6 +14,7 @@ class MileageDistanceService
     {
         $apiKey = config('services.google.maps_api_key');
         if ($apiKey) {
+            $started = microtime(true);
             try {
                 $response = Http::timeout(6)->get('https://maps.googleapis.com/maps/api/distancematrix/json', [
                     'origins' => $origin,
@@ -26,6 +27,8 @@ class MileageDistanceService
                 $element = $response->json('rows.0.elements.0');
                 if ($response->successful() && ($element['status'] ?? null) === 'OK' && isset($element['distance']['value'])) {
                     $verifiedKm = round(((float) $element['distance']['value']) / 1000, 2);
+                    ProviderHealthService::record('google_maps', 'distance_matrix', 'success',
+                        (int) round((microtime(true) - $started) * 1000), false);
                     $allowedDifference = max(1.0, $verifiedKm * 0.10);
                     if ($verifiedKm <= 0 || abs($submittedKm - $verifiedKm) > $allowedDifference) {
                         throw ValidationException::withMessages([
@@ -39,7 +42,11 @@ class MileageDistanceService
                 throw $exception;
             } catch (\Throwable $exception) {
                 report($exception);
+                ProviderHealthService::record('google_maps', 'distance_matrix', 'timeout',
+                    (int) round((microtime(true) - $started) * 1000), true);
             }
+        } else {
+            ProviderHealthService::record('google_maps', 'distance_matrix', 'fallback', null, true);
         }
 
         if ($submittedKm <= 0 || $submittedKm > self::OFFLINE_ESTIMATE_LIMIT_KM) {

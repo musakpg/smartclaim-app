@@ -25,6 +25,15 @@
             .filter(c => this.selectedBatchIds.map(String).includes(String(c.claim_id)))
             .reduce((sum, c) => sum + parseFloat(c.amount || 0), 0)
             .toFixed(2);
+    },
+
+    get selectedOpenAdvanceCount() {
+        const claims = {{ json_encode($pendingDisbursements->items()) }};
+        const openByUser = {{ json_encode($openAdvancesByUser ?? []) }};
+        return claims
+            .filter(c => this.selectedBatchIds.map(String).includes(String(c.claim_id)))
+            .filter(c => openByUser[String(c.user_id)] && openByUser[String(c.user_id)].open_count > 0)
+            .length;
     }
 }">
 
@@ -75,7 +84,7 @@
                         <!-- Dynamic Batch Payout Trigger Button -->
                         <div x-show="selectedBatchIds.length > 0" x-cloak class="flex items-center gap-2">
                             <button type="button" @click="isBatchModalOpen = true"
-                                class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-md transition flex items-center gap-2 cursor-pointer animate-bounce whitespace-nowrap">
+                                class="px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded-xl font-bold text-xs shadow-sm transition flex items-center gap-2 cursor-pointer whitespace-nowrap">
                                 <i class="fa-solid fa-money-bill-transfer"></i>
                                 Disburse Batch (<span x-text="selectedBatchIds.length"></span>) — RM <span x-text="totalBatchAmount"></span>
                             </button>
@@ -586,6 +595,14 @@
                         <span class="text-slate-700 font-bold">Total Batch Disbursement:</span>
                         <span class="text-base font-black text-blue-900 font-mono">RM <span x-text="totalBatchAmount"></span></span>
                     </div>
+                </div>
+
+                <div x-show="selectedOpenAdvanceCount > 0" x-cloak
+                    class="p-3 rounded-2xl bg-amber-50 border border-amber-200 text-amber-900 text-[11px] font-semibold flex items-start gap-2">
+                    <i class="fa-solid fa-triangle-exclamation text-amber-600 mt-0.5 shrink-0"></i>
+                    <span>
+                        <strong x-text="selectedOpenAdvanceCount"></strong> selected claim(s) belong to staff with an open Cash Advance. Batch disbursement does not auto-deduct floats; use individual settlement to apply contra-deduction.
+                    </span>
                 </div>
 
                 <!-- Hidden Input Arrays for Selected IDs -->
