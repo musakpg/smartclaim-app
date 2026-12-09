@@ -29,23 +29,24 @@
 @endphp
 
 <!-- Reusable Role-Based Mobile Bottom Navigation Bar with Elevated Center Floating Action Button -->
-<nav aria-label="Mobile Navigation" class="fixed bottom-0 inset-x-0 z-50 md:hidden bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-xl px-2 py-1 flex items-end justify-around">
+<nav aria-label="Mobile Navigation"
+    class="fixed bottom-0 inset-x-0 z-40 md:hidden w-full bg-white/95 backdrop-blur-md border-t border-slate-200 shadow-xl px-1 pt-1.5 pb-1.5 grid grid-cols-5 items-center">
     @foreach ($navItems as $item)
         @if (!empty($item['is_fab']))
-            <a href="{{ route($item['route']) }}" 
-               class="flex flex-col items-center justify-center flex-1 pb-1 transition-all duration-150 {{ $item['active'] ? 'text-blue-600 font-bold' : 'text-slate-700 font-semibold' }}">
-                <div class="w-12 h-12 -mt-5 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/40 ring-4 ring-white hover:bg-blue-700 active:scale-95 transition-all">
-                    <i class="{{ $item['icon'] }} text-lg"></i>
+            <a href="{{ route($item['route']) }}"
+                class="min-w-0 px-1 flex flex-col items-center justify-center transition-all duration-150 {{ $item['active'] ? 'text-blue-600 font-bold' : 'text-slate-700 font-semibold' }}">
+                <div class="w-11 h-11 -mt-5 rounded-full bg-blue-600 text-white flex items-center justify-center shadow-lg shadow-blue-500/40 ring-4 ring-white hover:bg-blue-700 active:scale-95 transition-all shrink-0">
+                    <i class="{{ $item['icon'] }} text-base"></i>
                 </div>
-                <span class="text-[10px] tracking-tight mt-1 leading-none {{ $item['active'] ? 'text-blue-600 font-bold' : 'text-slate-600 font-medium' }}">{{ $item['label'] }}</span>
+                <span class="w-full text-center text-[10px] tracking-tight mt-1 leading-none truncate {{ $item['active'] ? 'text-blue-600 font-bold' : 'text-slate-600 font-medium' }}">{{ $item['label'] }}</span>
             </a>
         @else
-            <a href="{{ route($item['route']) }}" 
-               class="flex flex-col items-center justify-center flex-1 py-1 transition-all duration-150 {{ $item['active'] ? 'text-blue-600 font-bold' : 'text-slate-400 hover:text-slate-600 font-medium' }}">
+            <a href="{{ route($item['route']) }}"
+                class="min-w-0 px-1 flex flex-col items-center justify-center py-1 transition-all duration-150 {{ $item['active'] ? 'text-blue-600 font-bold' : 'text-slate-500 hover:text-slate-700 font-medium' }}">
                 <div class="relative flex items-center justify-center">
                     <i class="{{ $item['icon'] }} text-base"></i>
                 </div>
-                <span class="text-[10px] tracking-tight mt-0.5 leading-none">{{ $item['label'] }}</span>
+                <span class="w-full text-center text-[10px] tracking-tight mt-0.5 leading-none truncate">{{ $item['label'] }}</span>
                 @if ($item['active'])
                     <span class="w-1 h-1 rounded-full bg-blue-600 mt-0.5"></span>
                 @else

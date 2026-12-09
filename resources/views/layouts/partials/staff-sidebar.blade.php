@@ -2,25 +2,25 @@
 
 <!-- Mobile Top Header Bar -->
 <header
-    class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-40 shadow-xs">
-    <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-xs">
+    class="lg:hidden bg-white border-b border-slate-200 px-4 py-3 flex items-center justify-between sticky top-0 z-40 shadow-xs w-full shrink-0">
+    <div class="flex items-center gap-2.5 min-w-0">
+        <div class="w-8 h-8 rounded-lg bg-slate-900 text-white flex items-center justify-center shadow-xs shrink-0">
             <i class="fa-solid fa-wallet text-sm"></i>
         </div>
-        <div>
-            <span class="text-sm font-black text-slate-900 tracking-tight leading-none block">SmartClaim</span>
-            <span class="text-[9px] font-bold text-slate-400 tracking-wider uppercase block">Staff Portal</span>
+        <div class="min-w-0">
+            <span class="text-sm font-black text-slate-900 tracking-tight leading-none block truncate">SmartClaim</span>
+            <span class="text-[9px] font-bold text-slate-400 tracking-wider uppercase block truncate">STAFF PORTAL</span>
         </div>
     </div>
 
-    <div class="flex items-center gap-2">
-        @include('layouts.partials.role-badge')
+    <div class="flex items-center gap-2 shrink-0">
         <div class="lg:hidden">
             <x-system-clock />
         </div>
         @include('layouts.partials.notification-bell')
         <button type="button" @click="isMobileSidebarOpen = true"
-            class="w-9 h-9 flex items-center justify-center bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 cursor-pointer transition">
+            class="w-9 h-9 flex items-center justify-center bg-slate-100 hover:bg-slate-200 rounded-xl text-slate-700 cursor-pointer transition shrink-0"
+            aria-label="Open navigation menu">
             <i class="fa-solid fa-bars text-sm"></i>
         </button>
     </div>
@@ -43,28 +43,23 @@
     x-data="{ isClaimsOpen: {{ request()->routeIs('claims.*') ? 'true' : 'false' }} }">
     
     <!-- Brand Header -->
-    <div class="px-6 py-5 border-b border-slate-100 space-y-3 shrink-0">
-        <div class="flex items-center justify-between">
-            <div class="flex items-center gap-3">
-                <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
-                    <i class="fa-solid fa-wallet text-base"></i>
-                </div>
-                <div>
-                    <h1 class="font-extrabold text-slate-900 text-base tracking-tight leading-tight">SmartClaim</h1>
-                    <p class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">Aero Art Staff Portal</p>
-                </div>
+    <div class="px-6 py-5 border-b border-slate-100 flex items-center justify-between shrink-0">
+        <div class="flex items-center gap-3">
+            <div class="w-9 h-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shrink-0 shadow-xs">
+                <i class="fa-solid fa-wallet text-base"></i>
             </div>
+            <div>
+                <h1 class="font-extrabold text-slate-900 text-base tracking-tight leading-tight">SmartClaim</h1>
+                <p class="text-[10px] font-bold text-slate-400 tracking-wider uppercase">AERO ART STAFF PORTAL</p>
+            </div>
+        </div>
 
-            <!-- Mobile Drawer Close Button -->
-            <button type="button" @click="isMobileSidebarOpen = false"
-                class="lg:hidden w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
-                aria-label="Close navigation menu">
-                <i class="fa-solid fa-xmark text-base"></i>
-            </button>
-        </div>
-        <div class="flex items-center justify-between gap-2 pt-0.5">
-            @include('layouts.partials.role-badge')
-        </div>
+        <!-- Mobile Drawer Close Button -->
+        <button type="button" @click="isMobileSidebarOpen = false"
+            class="lg:hidden w-8 h-8 flex items-center justify-center rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition cursor-pointer"
+            aria-label="Close navigation menu">
+            <i class="fa-solid fa-xmark text-base"></i>
+        </button>
     </div>
 
     <!-- Navigation Menu -->
