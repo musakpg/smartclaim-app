@@ -130,6 +130,11 @@
                                             <i class="fa-solid fa-arrow-rotate-left"></i> Change Image
                                         </button>
                                     </div>
+                                    <div x-show="isExtracting" x-cloak
+                                        class="flex items-center gap-2.5 px-3.5 py-2.5 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold">
+                                        <i class="fa-solid fa-spinner fa-spin text-emerald-600"></i>
+                                        <span>Scanning receipt with SmartClaim AI OCR... Fields will auto-fill shortly.</span>
+                                    </div>
                                     <div @click="isModalOpen = true"
                                         class="relative rounded-xl border border-slate-100 bg-slate-50 overflow-hidden group flex items-center justify-center max-h-[300px] md:max-h-[380px] cursor-zoom-in">
                                         <img :src="imagePreview" alt="Receipt Preview"
@@ -384,6 +389,18 @@
                                             <i class="fa-solid fa-chevron-down"></i>
                                         </span>
                                     </div>
+                                    @if(empty($personalVehicles) || count($personalVehicles) === 0)
+                                        <div class="mt-2 p-3.5 bg-amber-50 border border-amber-200 rounded-xl flex items-start gap-2.5 text-amber-900">
+                                            <i class="fa-solid fa-circle-info text-amber-600 mt-0.5 shrink-0"></i>
+                                            <div class="text-xs leading-relaxed">
+                                                <p class="font-bold text-amber-950">No approved personal vehicle available yet</p>
+                                                <p class="mt-0.5 text-amber-800">
+                                                    Your vehicle is pending Manager approval (and requires an active roadtax) before it can be used for mileage claims.
+                                                    <a href="{{ route('vehicles.index') }}" class="font-bold underline text-amber-950 hover:text-amber-700 ml-1">View My Vehicles &rarr;</a>
+                                                </p>
+                                            </div>
+                                        </div>
+                                    @endif
                                 </div>
 
                                 <input type="hidden" name="vehicle_type" :value="vehicleType">
@@ -431,6 +448,10 @@
                                         <span
                                             class="absolute right-4 top-1/2 -translate-y-1/2 font-bold text-slate-400 text-xs">KM</span>
                                     </div>
+                                    <p class="text-[11px] text-slate-500 flex items-center gap-1.5">
+                                        <i class="fa-solid fa-route text-blue-500"></i>
+                                        <span>Auto-calculated via Google Maps once both Starting and Destination locations are selected.</span>
+                                    </p>
                                 </div>
 
                                 <div class="space-y-1.5">
@@ -589,9 +610,9 @@
                 <i class="fa-solid fa-brain text-2xl text-emerald-500 animate-pulse absolute"></i>
             </div>
             <div class="space-y-1.5 w-full">
-                <h3 class="text-sm font-black text-slate-900 tracking-tight uppercase">SmartClaim AI Core</h3>
+                <h3 class="text-sm font-black text-slate-900 tracking-tight uppercase">Scanning Receipt...</h3>
                 <p class="text-xs text-slate-500 leading-relaxed px-2">
-                    Parsing document layout, running OCR text extraction, and predicting category via TF-IDF...
+                    Extracting merchant, date, total amount, and category via Google Cloud Vision OCR. Please hold on...
                 </p>
             </div>
 

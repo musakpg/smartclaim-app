@@ -10,17 +10,15 @@
 <div x-data="financeWorkspace()" class="space-y-6">
 
                     <!-- Workspace Title Header -->
-                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-200 pb-5">
-                                            <div>
+                    <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 border-b border-slate-200 pb-5">
                         <div>
                             <h1 class="text-xl md:text-2xl font-black text-slate-900 tracking-tight"
                                 x-text="'Auditing Workspace — ' + statusTab">Claims Verification</h1>
                             <p class="text-xs md:text-sm text-slate-500">Cross-examine AI-extracted metadata fields against raw image invoices below.</p>
-                    </div>
-                    <div class="hidden lg:flex items-center gap-3">
-                        <x-system-clock />
-                    </div>
-                </div>
+                        </div>
+                        <div class="hidden lg:flex items-center gap-3 shrink-0">
+                            <x-system-clock />
+                        </div>
                     </div>
 
                     <!-- Category Tab Filter -->
@@ -47,54 +45,54 @@
                         </div>
 
                         <div class="overflow-x-auto flex-1 min-h-[320px]">
-                            <table class="w-full text-left border-collapse text-xs min-w-[700px]">
+                            <table class="w-full text-left border-collapse text-xs min-w-[760px]">
                                 <thead>
-                                    <tr class="border-b border-slate-100 text-slate-400 font-bold tracking-wide uppercase bg-slate-50/50">
-                                        <th class="py-3 px-5">Employee Name</th>
-                                        <th class="py-3 px-5">Claim ID</th>
-                                        <th class="py-3 px-5">Merchant / Details</th>
-                                        <th class="py-3 px-5">Invoice No / Route</th>
-                                        <th class="py-3 px-5">Date Submitted</th>
-                                        <th class="py-3 px-5 text-right">Amount</th>
-                                        <th class="py-3 px-5 text-center">Status</th>
-                                        <th class="py-3 px-5 text-center">Action</th>
+                                    <tr class="border-b border-slate-100 text-slate-400 font-bold tracking-wide uppercase bg-slate-50/50 text-[10px]">
+                                        <th class="py-3 px-3.5 xl:px-4 whitespace-nowrap">Employee Name</th>
+                                        <th class="py-3 px-3.5 xl:px-4 whitespace-nowrap">Claim ID</th>
+                                        <th class="py-3 px-3.5 xl:px-4">Merchant / Details</th>
+                                        <th class="py-3 px-3.5 xl:px-4">Invoice No / Route</th>
+                                        <th class="py-3 px-3.5 xl:px-4 whitespace-nowrap">Date Submitted</th>
+                                        <th class="py-3 px-3.5 xl:px-4 text-right whitespace-nowrap">Amount</th>
+                                        <th class="py-3 px-3.5 xl:px-4 text-center whitespace-nowrap">Status</th>
+                                        <th class="py-3 px-3.5 xl:px-4 text-center whitespace-nowrap">Action</th>
                                     </tr>
                                 </thead>
                                 <tbody class="divide-y divide-slate-50 text-slate-700 font-medium">
                                     @forelse($claims as $claim)
                                         <tr class="hover:bg-slate-50/60 transition-all">
-                                            <td class="py-3.5 px-5 font-bold text-slate-900 whitespace-nowrap">
+                                            <td class="py-3.5 px-3.5 xl:px-4 font-bold text-slate-900 whitespace-nowrap">
                                                 {{ $claim->user_name }}
                                             </td>
 
-                                            <td class="py-3.5 px-5 font-mono text-slate-400 whitespace-nowrap">
+                                            <td class="py-3.5 px-3.5 xl:px-4 font-mono text-slate-500 whitespace-nowrap">
                                                 CLM-{{ $claim->claim_id }}
                                             </td>
 
-                                            <td class="py-3.5 px-5 font-bold text-slate-950 truncate max-w-[150px]">
+                                            <td class="py-3.5 px-3.5 xl:px-4 font-bold text-slate-950 max-w-[160px] truncate" title="{{ $claim->claim_type === 'Mileage' ? ($claim->title ?? 'Travel Allowance Claim') : $claim->merchant_name }}">
                                                 {{ $claim->claim_type === 'Mileage' ? ($claim->title ?? 'Travel Allowance Claim') : $claim->merchant_name }}
                                             </td>
 
-                                            <td class="py-3.5 px-5 font-mono text-slate-500">
+                                            <td class="py-3.5 px-3.5 xl:px-4 font-mono text-slate-500">
                                                 @if($claim->claim_type === 'Mileage' || str_contains($claim->merchant_name ?? '', 'Aero Art Transport'))
-                                                    <div>
-                                                        <span class="text-[10px] text-slate-600 block truncate max-w-[180px]">From: {{ $claim->start_location ?? '-' }}</span>
-                                                        <span class="text-[10px] text-slate-400 block truncate max-w-[180px] mt-0.5">To: {{ $claim->destination_location ?? '-' }}</span>
+                                                    <div class="max-w-[180px]">
+                                                        <span class="text-[10px] text-slate-600 block truncate" title="{{ $claim->start_location ?? '-' }}">From: {{ $claim->start_location ?? '-' }}</span>
+                                                        <span class="text-[10px] text-slate-400 block truncate mt-0.5" title="{{ $claim->destination_location ?? '-' }}">To: {{ $claim->destination_location ?? '-' }}</span>
                                                     </div>
                                                 @else
-                                                    <span>{{ $claim->receipt_invoice_no ?? 'NOT FOUND' }}</span>
+                                                    <span class="whitespace-nowrap">{{ $claim->receipt_invoice_no ?? 'NOT FOUND' }}</span>
                                                 @endif
                                             </td>
 
-                                            <td class="py-3.5 px-5 text-slate-600 font-semibold whitespace-nowrap">
+                                            <td class="py-3.5 px-3.5 xl:px-4 text-slate-600 font-semibold whitespace-nowrap">
                                                 {{ $claim->formatted_time }}
                                             </td>
 
-                                            <td class="py-3.5 px-5 text-right font-black text-slate-900 whitespace-nowrap">
+                                            <td class="py-3.5 px-3.5 xl:px-4 text-right font-black text-slate-900 whitespace-nowrap">
                                                 RM {{ number_format((float)$claim->amount > 0 ? (float)$claim->amount : (float)$claim->calculated_amount, 2) }}
                                             </td>
 
-                                            <td class="py-3.5 px-5 text-center whitespace-nowrap">
+                                            <td class="py-3.5 px-3.5 xl:px-4 text-center whitespace-nowrap">
                                                 <span class="px-2.5 py-0.5 rounded-full font-bold text-[10px] uppercase tracking-wide
                                                     {{ $claim->status === 'Approved' ? 'bg-emerald-50 text-emerald-700 border border-emerald-200' : '' }}
                                                     {{ $claim->status === 'Pending' ? 'bg-amber-50 text-amber-700 border border-amber-200' : '' }}
@@ -142,7 +140,7 @@
             class="fixed inset-0 z-50 flex items-center justify-center overflow-y-auto bg-black/60 p-4 sm:p-6"
             style="display: none;"
             @keydown.escape.window="if (!isMapModalOpen && !isHistoryModalOpen && !isRevisionModalOpen && !isRejectModalOpen) closeModal()">
-            <div class="relative bg-white rounded-3xl p-4 md:p-6 max-w-5xl w-full shadow-2xl flex flex-col md:flex-row gap-5 max-h-[90vh] overflow-hidden border border-slate-100"
+            <div class="relative bg-white rounded-3xl p-4 md:p-6 max-w-6xl w-full shadow-2xl flex flex-col md:flex-row gap-5 max-h-[92vh] overflow-hidden border border-slate-100"
                 @click.away="if (!isMapModalOpen && !isHistoryModalOpen && !isRevisionModalOpen && !isRejectModalOpen) closeModal()">
 
             <div class="flex-1 flex flex-col overflow-y-auto space-y-4 pr-1 min-h-0">
@@ -336,17 +334,17 @@
                     </div>
                 </div>
 
-                <div x-show="activeClaim.is_policy_violation" x-cloak class="p-3.5 rounded-2xl border border-amber-300 bg-amber-50 text-amber-950 space-y-1" role="alert">
-                    <p class="text-[10px] font-black uppercase tracking-wider"><i class="fa-solid fa-scale-unbalanced-flip mr-1"></i> Policy review required</p>
-                    <p class="text-xs leading-relaxed" x-text="activeClaim.policy_violation_reason || 'A policy limit was exceeded. Review the claim and applicable expense policy.'"></p>
+                <div x-show="activeClaim.is_policy_violation" x-cloak class="p-4 rounded-2xl border-2 border-amber-300 bg-amber-50 text-amber-950 space-y-1.5 shadow-2xs" role="alert">
+                    <p class="text-xs font-black uppercase tracking-wider flex items-center gap-1.5 text-amber-900"><i class="fa-solid fa-scale-unbalanced-flip text-amber-600"></i> Policy Review Required</p>
+                    <p class="text-xs leading-relaxed text-amber-900 font-medium" x-text="activeClaim.policy_violation_reason || 'A policy limit was exceeded. Review the claim and applicable expense policy.'"></p>
                 </div>
 
                 <!-- XAI Risk & Integrity Audit Box -->
                 <div x-show="activeClaim.risk_score !== null" x-cloak
-                    class="p-3.5 bg-slate-900 text-white rounded-2xl space-y-3 text-xs shadow-md border border-slate-800">
-                    <div class="flex items-center justify-between border-b border-slate-800 pb-2">
-                        <span class="text-[10px] font-bold uppercase tracking-wider text-slate-300 flex items-center gap-1.5">
-                            <i class="fa-solid fa-fingerprint text-blue-400 text-sm"></i> XAI Risk & Integrity Audit
+                    class="p-4 bg-slate-900 text-white rounded-2xl space-y-3 text-xs shadow-md border border-slate-800">
+                    <div class="flex items-center justify-between border-b border-slate-800 pb-2.5">
+                        <span class="text-xs font-bold uppercase tracking-wider text-slate-200 flex items-center gap-1.5">
+                            <i class="fa-solid fa-fingerprint text-blue-400 text-sm"></i> Explainable AI Risk & Integrity Audit
                         </span>
                         <span class="px-2.5 py-0.5 rounded-full text-[10px] font-mono font-black uppercase tracking-wider"
                             :class="activeClaim.risk_score === 0 ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/30' : (activeClaim.risk_score >= 50 ? 'bg-rose-500/20 text-rose-400 border border-rose-500/30' : 'bg-amber-500/20 text-amber-400 border border-amber-500/30')"
@@ -365,17 +363,17 @@
                         <template x-if="activeClaim.fraud_flags && activeClaim.fraud_flags.length > 0">
                             <div class="space-y-2">
                                 <template x-for="(flag, fidx) in activeClaim.fraud_flags" :key="fidx">
-                                    <div class="p-2.5 rounded-xl border flex flex-col gap-1.5"
-                                        :class="flag.severity === 'critical' ? 'bg-rose-500/10 border-rose-500/20' : (flag.severity === 'warning' ? 'bg-amber-500/10 border-amber-500/20' : 'bg-blue-500/10 border-blue-500/20')">
-                                        <div class="flex items-center gap-2">
-                                            <span class="px-1.5 py-0.5 rounded text-[8px] font-black uppercase tracking-wider"
-                                                :class="flag.severity === 'critical' ? 'bg-rose-500 text-white' : (flag.severity === 'warning' ? 'bg-amber-500 text-slate-900' : 'bg-blue-500 text-white')"
+                                    <div class="p-3 rounded-xl border flex flex-col gap-1.5"
+                                        :class="flag.severity === 'critical' ? 'bg-rose-500/10 border-rose-500/30' : (flag.severity === 'warning' ? 'bg-amber-500/10 border-amber-500/30' : 'bg-blue-500/10 border-blue-500/30')">
+                                        <div class="flex flex-wrap items-center gap-2">
+                                            <span class="px-2 py-0.5 rounded text-[9px] font-black uppercase tracking-wider"
+                                                :class="flag.severity === 'critical' ? 'bg-rose-500 text-white' : (flag.severity === 'warning' ? 'bg-amber-400 text-slate-950' : 'bg-blue-500 text-white')"
                                                 x-text="flag.flag_type"></span>
-                                            <span class="font-bold text-[11px]"
-                                                :class="flag.severity === 'critical' ? 'text-rose-400' : (flag.severity === 'warning' ? 'text-amber-400' : 'text-blue-400')"
+                                            <span class="font-bold text-xs"
+                                                :class="flag.severity === 'critical' ? 'text-rose-300' : (flag.severity === 'warning' ? 'text-amber-300' : 'text-blue-300')"
                                                 x-text="flag.title"></span>
                                         </div>
-                                        <p class="text-[10px] text-slate-300 font-medium leading-relaxed" x-text="flag.description"></p>
+                                        <p class="text-xs text-slate-200 font-medium leading-relaxed" x-text="flag.description"></p>
                                     </div>
                                 </template>
                             </div>
@@ -417,13 +415,16 @@
             </div>
 
             <!-- Attached Image/Asset Panel -->
-            <div class="w-full md:w-[380px] lg:w-[420px] bg-slate-50 rounded-2xl border border-slate-100 flex flex-col p-2 shrink-0 max-h-[40vh] md:max-h-full"
+            <div class="w-full md:w-[400px] lg:w-[460px] bg-slate-50 rounded-2xl border border-slate-200 flex flex-col p-3 shrink-0 max-h-[45vh] md:max-h-full"
                 x-show="getReceiptUrl(activeClaim)">
-                <span class="text-[9px] font-bold uppercase text-slate-400 tracking-wider px-2 mb-1.5">
-                    <i class="fa-solid fa-image mr-1"></i>
-                    <span x-text="activeClaim.claim_type === 'Mileage' ? 'Attached Proof of Travel Asset' : 'Attached Audit Receipt Resource'"></span>
-                </span>
-                <div class="flex-1 bg-slate-900/5 rounded-xl overflow-hidden relative flex items-center justify-center min-h-[220px] md:min-h-0">
+                <div class="flex items-center justify-between px-1 mb-2">
+                    <span class="text-[10px] font-bold uppercase text-slate-600 tracking-wider">
+                        <i class="fa-solid fa-image mr-1 text-blue-600"></i>
+                        <span x-text="activeClaim.claim_type === 'Mileage' ? 'Attached Proof of Travel Asset' : 'Private Receipt Preview'"></span>
+                    </span>
+                    <span class="text-[10px] font-semibold text-slate-400">Click image to zoom</span>
+                </div>
+                <div class="flex-1 bg-white border border-slate-200/80 rounded-xl overflow-hidden relative flex items-center justify-center min-h-[240px] md:min-h-[360px] p-2">
                     <template x-if="getReceiptUrl(activeClaim) && !imageFailed">
                         <img :src="getReceiptUrl(activeClaim)"
                             x-on:error="imageFailed = true"
@@ -494,7 +495,7 @@
         <div x-show="isHistoryModalOpen" x-cloak
             class="fixed inset-0 z-[70] flex items-center justify-center p-4 bg-slate-900/70 backdrop-blur-xs transition-all duration-300"
             style="display: none;">
-            <div class="relative bg-white rounded-3xl p-3 max-w-2xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[90vh]"
+            <div class="relative bg-white rounded-3xl p-4 max-w-4xl w-full shadow-2xl overflow-hidden flex flex-col max-h-[92vh]"
                 @click.away="isHistoryModalOpen = false" 
                 x-transition:enter="transition ease-out duration-300 transform"
                 x-transition:enter-start="opacity-0 scale-95" 
@@ -510,9 +511,9 @@
                     </button>
                 </div>
 
-                <div class="p-2 bg-slate-50 rounded-2xl overflow-y-auto flex-1 flex justify-center items-center min-h-0">
+                <div class="p-3 bg-slate-50 rounded-2xl overflow-y-auto flex-1 flex justify-center items-center min-h-0">
                     <img :src="modalPreviewSrc" alt="Receipt Full Modal View"
-                        class="max-w-full max-h-[75vh] object-contain rounded-xl shadow-2xs">
+                        class="max-w-full max-h-[82vh] object-contain rounded-xl shadow-2xs">
                 </div>
             </div>
         </div>
