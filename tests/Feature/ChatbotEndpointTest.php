@@ -886,6 +886,29 @@ class ChatbotEndpointTest extends TestCase
             'ownership_type' => 'personal',
             'status' => 'Active',
             'approval_status' => 'Approved',
+            'roadtax_expiry' => now()->addDays(90),
+        ]);
+
+        Vehicle::create([
+            'user_id' => $user->user_id ?? $user->id,
+            'plate_number' => 'PENDING 1',
+            'brand_model' => 'Pending vehicle',
+            'vehicle_type' => 'Car',
+            'ownership_type' => 'personal',
+            'status' => 'Active',
+            'approval_status' => 'Pending',
+            'roadtax_expiry' => now()->addDays(90),
+        ]);
+
+        Vehicle::create([
+            'user_id' => $user->user_id ?? $user->id,
+            'plate_number' => 'EXPIRED 1',
+            'brand_model' => 'Expired roadtax vehicle',
+            'vehicle_type' => 'Car',
+            'ownership_type' => 'personal',
+            'status' => 'Active',
+            'approval_status' => 'Approved',
+            'roadtax_expiry' => now()->subDay(),
         ]);
 
         $view = $this->blade('<x-chatbot-widget />');
@@ -894,6 +917,9 @@ class ChatbotEndpointTest extends TestCase
         $view->assertSee('WA 8888 A');
         $view->assertSee('-- Select Company Fleet Vehicle --');
         $view->assertSee('-- Select Personal Vehicle --');
+        $view->assertSee('JKE 1234');
+        $view->assertDontSee('PENDING 1');
+        $view->assertDontSee('EXPIRED 1');
         // Manual / custom plate options should be completely removed
         $view->assertDontSee('Other / Specify manual plate');
         $view->assertDontSee('Other / Custom plate');
