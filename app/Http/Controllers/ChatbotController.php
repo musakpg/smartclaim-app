@@ -63,13 +63,20 @@ class ChatbotController extends Controller
                     $history = session('chatbot_history', []);
                     $recentHistoryText = collect($history)->pluck('parts')->flatten()->pluck('text')->implode(' ');
                     $fullContext = ($userMessage ?? '') . ' ' . $recentHistoryText;
-                    $isMalay = (bool) preg_match('/(?:saya|nak|buat|tuntutan|resit|elaun|perjalanan|tindakan|terima|kasih|mohon|semak|bantu|petrol|tarikh)/i', $fullContext);
+                    $isMalay = (bool) preg_match('/(?:saya|nak|buat|tuntutan|resit|elaun|perjalanan|tindakan|terima|
+                    kasih|mohon|semak|bantu|petrol|tarikh)/i', $fullContext);
 
                     $claimUrl = route('claims.show', $duplicateClaim->claim_id);
 
-                    $bmRefusal = "Untuk makluman anda, imej resit ini telah pun dihantar sebelum ini dan direkodkan di bawah baucar tuntutan [CLM-{$duplicateClaim->claim_id}]({$claimUrl}). Sistem pencegahan penipuan tidak membenarkan penghantaran semula resit yang sama bagi mengelakkan pertindihan tuntutan.\n\n⚡ Tindakan: Semak status tuntutan saya\n⚡ Tindakan: Saya mahu hantar tuntutan resit perbelanjaan";
+                    $bmRefusal = "Untuk makluman anda, imej resit ini telah pun dihantar sebelum ini dan direkodkan di 
+                    bawah baucar tuntutan [CLM-{$duplicateClaim->claim_id}]({$claimUrl}). Sistem pencegahan penipuan 
+                    tidak membenarkan penghantaran semula resit yang sama bagi mengelakkan pertindihan tuntutan.\n\n⚡ 
+                    Tindakan: Semak status tuntutan saya\n⚡ Tindakan: Saya mahu hantar tuntutan resit perbelanjaan";
 
-                    $enRefusal = "Fraud Prevention Alert: This exact receipt image was already submitted under claim voucher [CLM-{$duplicateClaim->claim_id}]({$claimUrl}). Resubmission of duplicate receipts is prohibited by company audit policies.\n\n⚡ Action: What is the status of my recent claims?\n⚡ Action: I want to submit an expense receipt claim";
+                    $enRefusal = "Fraud Prevention Alert: This exact receipt image was already submitted under claim 
+                    voucher [CLM-{$duplicateClaim->claim_id}]({$claimUrl}). Resubmission of duplicate receipts is 
+                    prohibited by company audit policies.\n\n⚡ Action: What is the status of my recent claims?\n⚡ 
+                    Action: I want to submit an expense receipt claim";
 
                     $refusal = $isMalay ? $bmRefusal : $enRefusal;
 

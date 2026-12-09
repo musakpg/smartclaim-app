@@ -68,13 +68,13 @@ class AuthController extends Controller
 
             $normalizedRole = strtolower(trim($user->role ?? ''));
 
-            // 👑 TIER 1 EXECUTIVE GATEWAY: Redirects authenticated users matching the Manager role pattern
+            // TIER 1 EXECUTIVE GATEWAY: Redirects authenticated users matching the Manager role pattern
             if ($normalizedRole === 'manager') {
                 return redirect()->intended(route('manager.dashboard'))
                     ->with('success', 'Executive management session initialized. Welcome back, Manager!');
             }
 
-            // 🔍 TIER 2 AUDITOR GATEWAY: Matches shortened or standard role mappings for Finance accounts
+            // TIER 2 FINANCE GATEWAY: Matches shortened or standard role mappings for Finance accounts
             if ($normalizedRole === 'finance' || $normalizedRole === 'fin') {
                 return redirect()->intended(route('finance.dashboard'))
                     ->with('success', 'Finance portal active. Welcome back, Auditor Officer!');
