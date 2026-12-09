@@ -452,6 +452,13 @@
                                         <i class="fa-solid fa-route text-blue-500"></i>
                                         <span>Auto-calculated via Google Maps once both Starting and Destination locations are selected.</span>
                                     </p>
+                                    <p x-show="isCalculatingDistance" x-cloak role="status" aria-live="polite"
+                                        class="mt-2 inline-flex items-center gap-2 text-xs font-semibold text-blue-700">
+                                        <i class="fa-solid fa-circle-notch animate-spin" aria-hidden="true"></i>
+                                        <span>Calculating distance with Google Maps...</span>
+                                    </p>
+                                    <p x-show="distanceCalculationError" x-cloak role="status" aria-live="polite"
+                                        x-text="distanceCalculationError" class="mt-2 text-xs font-medium text-amber-700"></p>
                                 </div>
 
                                 <div class="space-y-1.5">
@@ -675,6 +682,8 @@
                 mileageTitle: @json(old('title', '')),
                 allowanceTotal: @json(old('amount', '0.00')),
                 isExtracting: false,
+                isCalculatingDistance: false,
+                distanceCalculationError: '',
                 isDuplicate: false,
                 duplicateMessage: '',
                 isModalOpen: false,
@@ -809,8 +818,13 @@
                 calculateAllowance() {
                     const originValue = document.getElementById('origin')?.value;
                     const destinationValue = document.getElementById('destination')?.value;
-                    if (!originValue || !destinationValue || typeof google === 'undefined') return;
+                    if (!originValue || !destinationValue || typeof google === 'undefined') {
+                        this.isCalculatingDistance = false;
+                        return;
+                    }
 
+                    this.isCalculatingDistance = true;
+                    this.distanceCalculationError = '';
                     const distanceMatrixEngine = new google.maps.DistanceMatrixService();
                     distanceMatrixEngine.getDistanceMatrix({
                         origins: [originValue],
@@ -818,6 +832,7 @@
                         travelMode: 'DRIVING',
                         unitSystem: google.maps.UnitSystem.METRIC,
                     }, (matrixDataResponse, callStatus) => {
+                        this.isCalculatingDistance = false;
                         if (callStatus === 'OK') {
                             const resultMatrixElement = matrixDataResponse.rows[0].elements[0];
                             if (resultMatrixElement.status === 'OK') {
@@ -827,8 +842,11 @@
                                 this.allowanceTotal = (computedKm * this.currentRate).toFixed(2);
                                 this.amount = this.allowanceTotal;
                             } else {
+                                this.distanceCalculationError = 'Google Maps could not find a driving route for these locations. Please check the addresses.';
                                 Swal.fire({ icon: 'warning', title: 'Route Error', text: 'Addresses could not be resolved for driving transit paths.' });
                             }
+                        } else {
+                            this.distanceCalculationError = 'Distance could not be calculated right now. Please try again.';
                         }
                     });
                 },
