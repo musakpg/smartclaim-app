@@ -705,6 +705,7 @@
         function managerWorkspace() {
             return {
                 claimsById: claimsManagerData,
+                totalRecords: @json($claims->total()),
                 isMobileSidebarOpen: false,
                 statusTab: (new URLSearchParams(window.location.search)).get('tab') || 'pending',
                 setTab(tab) {

@@ -103,3 +103,43 @@
 - **Finance result reconciliation:** QA reported both claims as `Reimbursed`, but immediately before cleanup the TiDB read-back showed `CLM-358374` and `CLM-358375` as `Approved`. The final persisted reimbursement state and related audit entries could not be independently confirmed before the guarded cleanup removed the QA claims and claim-linked audit rows. Treat live batch disbursement as **UNVERIFIED** despite the QA report's earlier success claim.
 - Other live items remaining **UNVERIFIED:** valid 15 km Google Maps mileage submission and live travel-proof authorization; Cash Advance manager approval flow. The attempt to create the Cash Advance has conflicting evidence as noted above.
 - Cleanup made no schema resets and preserved all required core accounts, policies, mileage rates, and 10 historical claims.
+
+
+---
+
+## 5. Phase 7 — Playwright Chromium Dual-Viewport (`1366x768` & `390x844`) & Live E2E Audit (`https://smartclaim-8e6v.onrender.com`)
+
+- **Date:** 2026-12-09
+- **Runner:** Isolated Playwright Chromium (`scratch/pw-qa`, outside Git tracking — zero `node_modules` or Playwright files in repo)
+- **Viewports Tested:** Desktop Projector (`1366x768`) AND Mobile Smartphone (`390x844`, touch emulation enabled)
+- **Mode:** Strictly read-only QA (ZERO application code edits; NO live DB wipe/reset)
+
+### 5.1 Dual-Viewport Geometry, Broken Images, Role Badges & Runtime Health (44 Page Renders)
+- **Horizontal Overflow (`scrollWidth > innerWidth`):** **`0 / 44` pages overflowed (`[PASS]`)** on both `1366x768` Desktop and `390x844` Mobile across Guest, Staff, Manager, and Finance.
+- **Broken Images (`naturalWidth === 0`):** **`0 / 44` pages (`[PASS]`)**.
+- **Active Role Badge (`Role: STAFF`, `Role: MANAGER`, `Role: FINANCE`):** **Visible on 100% of authenticated pages (`[PASS]`)** on both Desktop and Mobile.
+- **Security & Branded Error Views:** `GET /register` returned `404`; cross-role routes (`/manager/dashboard` as Staff, `/finance/disbursement` as Manager, `/manager/user-management` as Finance) returned `403` on both viewports (`[PASS]`).
+
+### 5.2 Live Functional Bug Caught by Playwright (`[FAIL]` — Fixed by Architect; deployment pending)
+- **`[FAIL]` Uncaught JavaScript `ReferenceError` on `/manager/verification`:**
+  - **Role:** Manager (`manager@aeroart.com`)
+  - **URL:** `https://smartclaim-8e6v.onrender.com/manager/verification`
+  - **Viewports:** Both Desktop (`1366x768`) and Mobile (`390x844`)
+  - **Exact Error (`pageerror`):** `ReferenceError: totalRecords is not defined`
+  - **Impact:** Throws an uncaught runtime exception on page load in Manager Claim Verification, risking broken Alpine/JS pagination or table state.
+
+### 5.3 Live Interactive Playwright E2E Flows
+- **Manager Invite -> Copyable Activation Link -> Password Setup -> Login (`[PASS]`):** Physically typed `newstaff.demo@aeroart.com` on `/manager/user-management`, clicked Submit, extracted activation link from flash UI, filled Name + Password on `/setup-password/{token}`, and logged in to `/dashboard` (`200`).
+- **Live Google Cloud Vision OCR on `resit 1.jpeg` (`[PASS]`):** Physically uploaded `test_receipt/resit 1.jpeg` into `input[name="receipt"]`; live `/claims/async-scan` returned `{"success":true,"merchant":"Kedai","amount":"0.00","date":"2026-05-15","dup":false}` (confirming Phase 5 Step 4 cleared the old hash and live Vision OCR runs cleanly).
+- **UX Observation (`/claims/create`):** `input[name="amount"]` is `type="hidden"` (`x-model="amount"`), while visible amount editing occurs through the itemized/display input; `resit 1.jpeg` OCR extracted `"amount":"0.00"`, so Staff must manually verify/enter the amount when OCR returns `0.00`.
+
+### 5.4 Live QA Artifact Created (For Architect Safe Cleanup)
+- **Temporary QA Account:** `newstaff.demo@aeroart.com` (`Playwright QA Staff`, role `Staff`) — no claims or vehicles created in Phase 7. Ready for Architect to fix `totalRecords is not defined` on `/manager/verification` and run safe `smartclaim:demo-reset --force`.
+
+### 5.5 Architect Fix and Safe Live Cleanup
+- **Root cause:** `manager.verification` used `totalRecords` in an Alpine `x-text` binding, but `managerWorkspace()` did not define that property.
+- **Fix:** `resources/views/manager/verification.blade.php` now supplies `totalRecords: @json($claims->total())` in the Alpine component data. Added a feature regression assertion in `tests/Feature/Phase3ModularArchitectureTest.php` that the empty queue renders `totalRecords: 0`.
+- **Local checks:** `php artisan view:cache` succeeded; `php artisan test` passed (92 tests, 534 assertions).
+- **Live cleanup:** Pre-check confirmed all 3 core accounts, the temporary QA account, and 10 non-QA historical claims. `smartclaim:demo-reset --force` removed 1 QA account, 0 claims, cleared 0 hashes, and retained 10 claims.
+- **Post-cleanup read-back:** 3 core accounts, 0 QA accounts, 10 claims, 7 policies, 2 mileage rates, and 0 claims matching any SHA-256 of `resit 1.jpeg`–`resit 9.jpeg`.
+- **Live deployment verification:** Pending the push and the 3–4 minute Render poll; the original runtime error was observed before the fix deployment.

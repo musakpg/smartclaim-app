@@ -106,6 +106,7 @@ class Phase3ModularArchitectureTest extends TestCase
         // ClaimVerificationController
         $response = $this->actingAs($manager)->get(route('manager.verification'));
         $response->assertStatus(200);
+        $response->assertSee('totalRecords: 0');
 
         $response = $this->actingAs($manager)->get(route('manager.reports.sla_analytics'));
         $response->assertStatus(200);
