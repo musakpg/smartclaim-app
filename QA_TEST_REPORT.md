@@ -49,3 +49,10 @@
    - Finance officers need generous, legible private receipt image previews and clearly separated Explainable AI (XAI) policy/risk reason cards on `/finance/auditing` and `/finance/disbursement`, with responsive horizontal scroll or clean column wrapping so tables never clip on `1366x768` screens.
 6. **All Roles — Branded `403`, `404`, and `500` Error Views:**
    - Ensure clean, branded Blade error pages exist for `APP_DEBUG=false` so unauthorized cross-role `403` and `/register` `404` responses look polished rather than raw Laravel defaults.
+
+## 4. Phase 5 Live Deployment Gate
+
+- Phase 5 code was pushed to GitHub `main` in commit `f99ebf0` (including implementation commit `dca0a21`).
+- `GET https://smartclaim-8e6v.onrender.com/register` continued to return `200` on repeated checks between approximately 11:36 and 11:45 +08:00 on 2026-12-09. The required `404` signal has not been observed, so the new Render build is not confirmed active.
+- Live authenticated simulation, any live writes, and live clean-state cleanup have **not** started. Those steps remain gated on the deployment check, and the live TiDB database has not been modified.
+- Phase 5 local implementations (non-blocking notification status and reactive distance progress state) passed local `view:cache` and full tests: 92 tests, 533 assertions.
