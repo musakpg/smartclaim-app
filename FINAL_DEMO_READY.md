@@ -1,6 +1,6 @@
 # SmartClaim Demo Readiness
 
-**Status:** Ready for the demo on branch `openbot-audit`  
+**Status:** Local demo readiness verified on branch `openbot-audit`; Phase 5 code is pushed to GitHub `main`, but live Render deployment is **not confirmed**  
 **Date:** 2026-12-09  
 **Pipeline:** Phases 0–4 completed; QA passed after two bounded Architect fix loops.
 
@@ -35,3 +35,9 @@ The external Google Vision service did not return readable text for the submitte
 Designer addressed the pending-vehicle hint, OCR progress copy, active role badges, Finance projector layout and receipt/XAI cards, and branded 403/404/500 views. The live Maps loading spinner and replacement of notification `alert()` calls were left open because the constitution bars Designer from editing Alpine/JavaScript hooks. Those items do not invalidate the completed backend and route/security checks.
 
 See [QA_TEST_REPORT.md](QA_TEST_REPORT.md) for detailed observed outcomes and [AGENT_WORKLOG.md](AGENT_WORKLOG.md) for the audit trail.
+
+## Phase 5 deployment gate
+
+Committed Phase 5 JS feedback changes as `dca0a21`, merged `openbot-audit` into `main` as `f99ebf0`, and pushed `main` successfully. The Dockerfile already runs the additive migrations via `php artisan migrate --force` before starting PHP-FPM and Nginx. Local `view:cache` succeeded and the suite passed (92 tests, 533 assertions).
+
+The public Render endpoint continued to return `200` for `GET /register` on repeated checks through approximately 11:45 +08:00 on 2026-12-09. The requested live-build activation signal is `404`, so the full live QA and clean-state steps have not been run. No live database rows or hashes were changed. Treat live production readiness as pending until the deployment is confirmed and the online QA/cleanup are completed.
