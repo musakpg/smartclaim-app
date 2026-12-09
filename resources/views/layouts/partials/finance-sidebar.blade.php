@@ -148,6 +148,8 @@
     </nav>
 
     <div class="p-4 pb-6 border-t border-slate-100 space-y-1.5 text-xs font-semibold shrink-0">
+        @include('layouts.partials.pwa-install-button')
+
         <a href="{{ route('finance.profile') }}"
             class="flex items-center gap-3 px-3.5 py-2.5 rounded-xl transition-colors {{ request()->routeIs('finance.profile') ? 'bg-emerald-50 text-emerald-800 font-bold border border-emerald-200' : 'text-slate-600 hover:bg-slate-100 hover:text-slate-900' }}">
             <i class="fa-solid fa-user-shield text-sm w-4 text-center"></i>

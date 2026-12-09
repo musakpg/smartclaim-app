@@ -1,49 +1,85 @@
-// Comment: Service Worker Push Event Handler for Android & Desktop
-self.addEventListener('push', function (event) {
-    let title = 'SmartClaim Notification';
-    let options = {
-        body: 'You have a new update.',
-        icon: '/favicon.ico',
-        badge: '/favicon.ico',
-        vibrate: [200, 100, 200],
-        requireInteraction: true,
-        data: {
-            url: '/dashboard'
-        }
-    };
+const DEFAULT_TARGET = '/dashboard';
 
-    if (event.data) {
-        try {
-            const data = event.data.json();
-            title = data.title || title;
-            options.body = data.body || options.body;
-            if (data.icon) options.icon = data.icon;
-            if (data.data && data.data.url) options.data.url = data.data.url;
-        } catch (e) {
-            // Fallback if data is raw text
-            options.body = event.data.text();
-        }
-    }
-
-    event.waitUntil(
-        self.registration.showNotification(title, options)
-    );
+self.addEventListener('install', event => {
+    event.waitUntil(self.skipWaiting());
 });
 
-self.addEventListener('notificationclick', function (event) {
-    event.notification.close();
-    const targetUrl = (event.notification.data && event.notification.data.url) ? event.notification.data.url : '/dashboard';
+self.addEventListener('activate', event => {
+    event.waitUntil(self.clients.claim());
+});
 
-    event.waitUntil(
-        clients.matchAll({ type: 'window', includeUncontrolled: true }).then(clientList => {
-            for (let client of clientList) {
-                if (client.url.includes(targetUrl) && 'focus' in client) {
-                    return client.focus();
-                }
-            }
-            if (clients.openWindow) {
-                return clients.openWindow(targetUrl);
-            }
-        })
-    );
+// Always fetch Laravel page navigations from the network. Authenticated HTML is
+// deliberately never cached, so a later user cannot see a stale prior session.
+self.addEventListener('fetch', event => {
+    const request = event.request;
+    const requestUrl = new URL(request.url);
+
+    if (request.method !== 'GET' || requestUrl.origin !== self.location.origin || request.mode !== 'navigate') {
+        return;
+    }
+
+    event.respondWith(fetch(request).catch(() => new Response(
+        'SmartClaim is temporarily offline. Reconnect and try again.',
+        { status: 503, statusText: 'Service Unavailable', headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+    )));
+});
+
+self.addEventListener('push', event => {
+    event.waitUntil((async () => {
+        let payload = {};
+
+        try {
+            payload = event.data ? event.data.json() : {};
+        } catch (_) {
+            payload = { body: event.data ? event.data.text() : '' };
+        }
+
+        const title = payload.title || 'SmartClaim Notification';
+        const requestedTarget = payload.url || (payload.data && payload.data.url) || DEFAULT_TARGET;
+        let target = new URL(DEFAULT_TARGET, self.location.origin);
+
+        try {
+            const candidate = new URL(requestedTarget, self.location.origin);
+            if (candidate.origin === self.location.origin) target = candidate;
+        } catch (_) {
+            // Keep the safe dashboard default for malformed notification links.
+        }
+
+        await self.registration.showNotification(title, {
+            body: payload.body || payload.message || 'You have a new update.',
+            icon: '/icons/icon-192x192.png',
+            badge: '/icons/icon-192x192.png',
+            data: { url: target.pathname + target.search + target.hash },
+        });
+    })().catch(() => {
+        // Push delivery must not create an unhandled service-worker rejection.
+    }));
+});
+
+self.addEventListener('notificationclick', event => {
+    event.notification.close();
+
+    event.waitUntil((async () => {
+        const requestedTarget = event.notification.data && event.notification.data.url;
+        let target = new URL(DEFAULT_TARGET, self.location.origin);
+
+        try {
+            const candidate = new URL(requestedTarget || DEFAULT_TARGET, self.location.origin);
+            if (candidate.origin === self.location.origin) target = candidate;
+        } catch (_) {
+            // Keep the safe dashboard default for malformed notification links.
+        }
+
+        const windows = await self.clients.matchAll({ type: 'window', includeUncontrolled: true });
+        const existing = windows.find(client => new URL(client.url).origin === self.location.origin);
+
+        if (existing) {
+            if ('navigate' in existing) await existing.navigate(target.href);
+            return existing.focus();
+        }
+
+        return self.clients.openWindow(target.href);
+    })().catch(() => {
+        // Ignore a closed browser window; the notification itself was handled.
+    }));
 });

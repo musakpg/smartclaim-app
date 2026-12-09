@@ -10,11 +10,19 @@ class PushSubscriptionController extends Controller
 {
     public function store(Request $request)
     {
-        $this->validate($request, [
-            'endpoint' => 'required',
-            'keys.auth' => 'required',
-            'keys.p256dh' => 'required'
+        $validator = validator($request->all(), [
+            'endpoint' => 'required|url|max:2048',
+            'keys.auth' => 'required|string|max:255',
+            'keys.p256dh' => 'required|string|max:255',
         ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'The browser subscription could not be validated.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
 
         $user = Auth::user();
         if (!$user) {
@@ -25,16 +33,24 @@ class PushSubscriptionController extends Controller
         $key = $request->input('keys.p256dh');
         $token = $request->input('keys.auth');
 
-        // Padam langganan lama dengan endpoint yang sama jika ada
-        PushSubscription::where('endpoint', $endpoint)->delete();
+        try {
+            // Replace this endpoint's stale row before linking the current subscription.
+            PushSubscription::where('endpoint', $endpoint)->delete();
 
-        // Cipta langganan baru yang dipautkan ke user_id
-        $user->pushSubscriptions()->create([
-            'endpoint' => $endpoint,
-            'public_key' => $key,
-            'auth_token' => $token,
-            'content_encoding' => $request->input('contentEncoding', 'aes128gcm'),
-        ]);
+            $user->pushSubscriptions()->create([
+                'endpoint' => $endpoint,
+                'public_key' => $key,
+                'auth_token' => $token,
+                'content_encoding' => $request->input('contentEncoding', 'aes128gcm'),
+            ]);
+        } catch (\Throwable $exception) {
+            report($exception);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Device subscription is temporarily unavailable. Please try again later.',
+            ], 503);
+        }
 
         return response()->json(['success' => true, 'message' => 'Device successfully subscribed.']);
     }

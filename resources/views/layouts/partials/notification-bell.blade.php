@@ -134,6 +134,13 @@
                     return;
                 }
 
+                const vapidPublicKey = @json(config('webpush.vapid.public_key'));
+                if (!vapidPublicKey) {
+                    this.pushStatus = 'Device notifications are not configured yet.';
+                    console.warn('Push registration skipped: VAPID public key is missing.');
+                    return;
+                }
+
                 try {
                     const permission = await Notification.requestPermission();
                     if (permission !== 'granted') {
@@ -144,42 +151,39 @@
 
                     // Register and wait for Service Worker activation
                     const reg = await navigator.serviceWorker.ready;
-
-                    // Clear old invalid subscription
+                    const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
                     const existingSub = await reg.pushManager.getSubscription();
-                    if (existingSub) {
+                    const existingKey = existingSub?.options?.applicationServerKey;
+                    const existingKeyBytes = existingKey ? new Uint8Array(existingKey) : null;
+                    const keyMatches = existingKeyBytes && existingKeyBytes.length === convertedVapidKey.length &&
+                        existingKeyBytes.every((byte, index) => byte === convertedVapidKey[index]);
+
+                    if (existingSub && !keyMatches) {
                         await existingSub.unsubscribe();
                     }
 
-                    const vapidPublicKey = "{{ config('webpush.vapid.public_key') ?? env('VAPID_PUBLIC_KEY') }}";
-                    if (!vapidPublicKey || vapidPublicKey === '') {
-                        this.pushStatus = 'Device notifications are not configured yet.';
-                        console.warn('Push registration skipped: VAPID public key is missing.');
-                        return;
-                    }
-
-                    const convertedVapidKey = urlBase64ToUint8Array(vapidPublicKey);
-                    const newSubscription = await reg.pushManager.subscribe({
-                        userVisibleOnly: true,
-                        applicationServerKey: convertedVapidKey
-                    });
+                    const subscription = keyMatches ? existingSub : await reg.pushManager.subscribe({
+                            userVisibleOnly: true,
+                            applicationServerKey: convertedVapidKey
+                        });
 
                     // Send fresh token to server
                     const response = await fetch("{{ route('push.subscribe') }}", {
                         method: 'POST',
                         headers: {
                             'Content-Type': 'application/json',
+                            'Accept': 'application/json',
                             'X-CSRF-TOKEN': "{{ csrf_token() }}"
                         },
-                        body: JSON.stringify(newSubscription)
+                        body: JSON.stringify(subscription)
                     });
 
-                    const resData = await response.json();
-                    if (resData.success) {
+                    const resData = await response.json().catch(() => ({}));
+                    if (response.ok && resData.success) {
                         this.pushStatus = 'This device is ready to receive notifications.';
                     } else {
                         this.pushStatus = 'Could not register this device for notifications. Please try again later.';
-                        console.warn('Push registration was rejected by the server:', resData.message || 'Unknown error');
+                        console.warn('Push registration was rejected by the server. HTTP status:', response.status);
                     }
                 } catch (error) {
                     this.pushStatus = 'Could not register this device for notifications. Please try again later.';
