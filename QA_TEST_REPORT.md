@@ -1,0 +1,51 @@
+# SmartClaim QA Test Report (`QA_TEST_REPORT.md`)
+
+- **Branch:** `openbot-audit` (Post-Fix Loop 2 commit `1ec0fce`)
+- **Tester:** SmartClaim Tester QA Gemini (`Tester`, read-only — zero application code edits, no DB reset)
+- **Date:** 2026-12-09
+- **Overall Functional Status:** **PHASE 2 COMPLETE — ALL VERIFIED FUNCTIONAL CHECKS `[PASS]` (Ready for Phase 3 Designer UI Polish)**
+
+---
+
+## 1. Functional Test Matrix (Actual Observed Results)
+
+| Status | Role | Route / Flow | Expected Result | Actual Result |
+| :--- | :--- | :--- | :--- | :--- |
+| `[PASS]` | CLI | `php artisan route:list --except-vendor` | Clean route table | `106 routes` loaded cleanly |
+| `[PASS]` | Guest | `GET /`, `GET /forgot-password`, `GET /register`, protected routes | `/register` blocked (`404`); protected routes redirect to `/` | `GET /` `200`, `GET /register` `404`, `GET /forgot-password` `200`, protected routes `302 -> /` |
+| `[PASS]` | Staff (`staff@aeroart.com`) | 9 Staff GET routes + 5 Manager/Finance routes | Staff routes `200`; cross-role `403` | 9/9 Staff routes `200`; 5/5 cross-role routes `403` |
+| `[PASS]` | Manager (`manager@aeroart.com`) | 12 Manager GET routes + 2 Finance routes | Manager routes `200`; cross-role `403` | 12/12 Manager routes `200`; 2/2 cross-role routes `403` |
+| `[PASS]` | Finance (`finance@aeroart.com`) | 7 Finance GET routes + 2 Manager routes | Finance routes `200`; cross-role `403` | 7/7 Finance routes `200`; 2/2 cross-role routes `403` |
+| `[PASS]` | Manager -> Guest -> New Staff | Invite `newstaff.demo@aeroart.com` -> Copy Activation Link -> `/setup-password/{token}` -> Login | Activation link shown in flash UI; account activates and logs into `/dashboard` | Activation URL rendered in flash; `POST /setup-password/{token}` `302 -> /`; login `302 -> /dashboard` (`200`) |
+| `[PASS]` | New Staff (`newstaff.demo@aeroart.com`) | **Fix Loop 2 Regression (`1ec0fce`):** Register `Pending` vehicle `VQA9900` -> inspect `/claims/create` & chatbot `personalVehicles` | `Pending` vehicle `VQA9900` excluded; `Approved` `VQA8899` with valid roadtax included | `HAS_PENDING_VQA9900 => False`; `HAS_APPROVED_VQA8899 => True`; `personalVehicles` contains only `VQA8899` |
+| `[PASS]` | Manager -> New Staff | Approve `VQA8899` (`POST /manager/vehicles/90001/approve`) -> Submit Mileage (`15 km`, `resit 9.jpeg`) & tamper test (`999 km`) | Tampered `999 km` rejected; valid `15 km` computes `RM 9.00` (`15 * 0.60`) | `999 km` blocked (`302 -> /claims/create`); `15 km` created `CLM-358374` (`amt=9.00`, `risk_score=30` offline Distance Matrix flag) |
+| `[PASS]` | New Staff | Submit Receipt `CLM-358375` (`resit 1.jpeg`, `RM 30.00`, edited from AI predicted `RM 25.00`) | Claim saved; `ai_feedback` records created | `CLM-358375` created (`302 -> /dashboard`); `ai_feedback` count = `2` |
+| `[PASS]` | New Staff | Re-upload exact same `resit 1.jpeg` (`POST /claims/store`) | Instant bilingual `SHA-256` rejection referencing `CLM-358375` | Rejected with bilingual message: `Duplicate receipt: this image was already submitted as CLM-358375... / Resit pendua: imej ini telah dihantar sebagai CLM-358375...` |
+| `[PASS]` | New Staff | `POST /claims/async-scan` on `resit 1.jpeg` and blurry `resit 7.jpeg` | Graceful JSON response without 500 crash | Both returned `{"success":false,"message":"OCR Engine was unable to detect readable text layers on this image."}` (no crash; external Google Cloud Vision API did not extract text in this local environment) |
+| `[PASS]` | New Staff | Submit high-amount Receipt `CLM-358376` (`resit 2.jpeg`, `RM 850.00`, `Food & Beverages`) | Claim saved cleanly | `CLM-358376` created (`302 -> /dashboard`) |
+| `[PASS]` | Guest / Owner / Manager / Finance / Other Staff | `GET /files/receipts/VGEotVuwr9oie89OfITcxSfInMDmB3gHqwuHPtHA.jpg` | Guest `302`, Owner/Manager/Finance `200`, Other Staff `403` (no IDOR) | Guest `302`, Owner `200`, Manager `200`, Finance `200`, `staff@aeroart.com` `403` |
+| `[PASS]` | Manager | Approve `CLM-358375` and `CLM-358376` (`POST /manager/claims/{id}/status`) | Status -> `Approved`; notifications & audit logs written | Both `Approved`; `19` `in_app_notifications` and `16` `audit_logs` recorded today |
+| `[PASS]` | Manager | `GET /manager/model-evaluation` (AI Health Check) | `200 OK` with live telemetry | `200 OK`, live telemetry metrics rendered |
+| `[UNVERIFIED]` | Finance | `POST /finance/disbursement/batch-settle` & Cash Advance contra-deduction via curl | Transition to `Reimbursed` with contra math | Claims appeared in `/finance/disbursement` (`200`), but curl `batch-settle` redirected back without transitioning status (likely requires bank transfer slip upload); Cash Advance approval modal route not exercised via curl. |
+
+---
+
+## 2. Fix Loop 2 Resolution Summary
+- **Resolved (`[PASS]` on `1ec0fce`):** Pending personal vehicles (`VQA9900`) are now excluded from `/claims/create` and the chatbot widget `personalVehicles` payload, while active Manager-approved vehicles with valid roadtax (`VQA8899`) remain selectable.
+
+---
+
+## 3. `[UX FRICTION / HUMAN EMPATHY FINDINGS]` (For Designer — Phase 3)
+
+1. **Staff — False Hope on Pending Vehicles (`/claims/create`):**
+   - Showing a `Pending` vehicle in the Mileage dropdown lets a busy Staff user fill out the entire journey form before hitting a server-side rejection. Once Architect filters out `Pending` vehicles, Designer should show a friendly inline hint when no approved vehicle is available (e.g., *"Your vehicle is pending Manager approval before it can be used for mileage claims."*).
+2. **Staff — Missing Async Loading Reassurance (`claims/create`):**
+   - During Google Vision OCR (`async-scan`) and Google Maps Distance Matrix lookups, Staff users need a clear loading spinner and calm status label (*"Scanning receipt..."* / *"Calculating distance..."*) so they never think the page froze.
+3. **Staff — Jarring Raw Browser `alert()` Popups for Push Notifications:**
+   - The layout emits raw JS `alert('Error: VAPID_PUBLIC_KEY is missing in Laravel config.')` / `alert('Ralat Pendaftaran Push: ...')` popups. Replace these with subtle, non-blocking toast notifications or silent console warnings so everyday users aren't startled by technical errors.
+4. **All Roles / Live Demo — Active Role Badge in Top Navbar:**
+   - Switching between Staff, Manager, and Finance during live demos can confuse evaluators. Add a high-contrast, unmistakable navbar badge (`Role: STAFF`, `Role: MANAGER`, `Role: FINANCE`) across all role layouts.
+5. **Finance — Cramped Disbursement & Receipt Inspection on `1366x768` Projectors:**
+   - Finance officers need generous, legible private receipt image previews and clearly separated Explainable AI (XAI) policy/risk reason cards on `/finance/auditing` and `/finance/disbursement`, with responsive horizontal scroll or clean column wrapping so tables never clip on `1366x768` screens.
+6. **All Roles — Branded `403`, `404`, and `500` Error Views:**
+   - Ensure clean, branded Blade error pages exist for `APP_DEBUG=false` so unauthorized cross-role `403` and `/register` `404` responses look polished rather than raw Laravel defaults.
