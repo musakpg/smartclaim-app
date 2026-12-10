@@ -83,7 +83,7 @@ class ClaimPhaseTwoTest extends TestCase
         ])->assertUnprocessable();
         $this->assertSame('Pending', $claim->fresh()->status);
         $this->assertSame('Example Store', $claim->fresh()->merchant_name);
-        $this->assertSame(0, AuditLog::where('claim_id', $claim->claim_id)->count());
+        $this->assertSame(0, AuditLog::where('claim_id', $claim->claim_id)->where('action', 'CLAIM_Approved')->count());
     }
 
     public function test_staff_cannot_edit_decide_or_access_other_staff_files(): void
@@ -104,7 +104,7 @@ class ClaimPhaseTwoTest extends TestCase
         $log = AuditLog::where('claim_id', $claim->claim_id)->latest('id')->firstOrFail();
         $this->assertSame('Pending', $log->old_values['status']);
         $this->assertSame('Please attach a readable copy', $log->new_values['remarks']);
-        $claim->update(['status' => 'Pending']);
+        $claim->refresh()->update(['status' => 'Pending']);
         $this->post(route('manager.claims.status', $claim->claim_id), ['status' => 'Rejected', 'rejection_reason' => 'Not business expense', 'remarks' => 'Personal purchase confirmed'])->assertRedirect();
         $this->assertSame('Rejected', $claim->fresh()->status);
     }

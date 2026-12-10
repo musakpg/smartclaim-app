@@ -202,3 +202,5 @@
 - Local tooling (outside repository): `phase2_edit.py`, `phase2_ui.py`, `phase2_drafts.py`, `phase2_finish.py`, `phase2_tests.py` in the agent working directory.
   - Reason: Apply bounded replacements and construct regression cases without changing unrelated files.
   - Change: Created local edit helpers; these are not release files.
+
+- Follow-up: tests/Feature/ClaimPhaseTwoTest.php now distinguishes pre-existing observer logs from decision logs and refreshes the fixture before a second transition.
