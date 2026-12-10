@@ -457,7 +457,8 @@
             </div>
 
             <!-- Attached Image/Asset Panel -->
-            <div class="w-full md:w-[400px] lg:w-[460px] bg-slate-50 rounded-2xl border border-slate-200 flex flex-col p-3 shrink-0 max-h-[45vh] md:max-h-full"
+            <div class="w-full md:w-[400px] lg:w-[460px] bg-slate-50 rounded-2xl border border-slate-200 flex flex-col p-3 shrink-0 self-start"
+                :class="activeClaim.claim_type === 'Mileage' ? 'h-auto max-h-none' : 'max-h-[45vh] md:max-h-full'"
                 x-show="getReceiptUrl(activeClaim)">
                 <div class="flex items-center justify-between px-1 mb-2">
                     <span class="text-[10px] font-bold uppercase text-slate-600 tracking-wider">
@@ -466,12 +467,14 @@
                     </span>
                     <span class="text-[10px] font-semibold text-slate-400">Click image to zoom</span>
                 </div>
-                <div class="flex-1 bg-white border border-slate-200/80 rounded-xl overflow-hidden relative flex items-center justify-center min-h-[240px] md:min-h-[360px] p-2">
+                <div class="bg-white border border-slate-200/80 rounded-xl overflow-hidden relative flex p-2"
+                    :class="activeClaim.claim_type === 'Mileage' ? 'h-auto min-h-0 flex-none items-start' : 'flex-1 min-h-[240px] md:min-h-[360px] items-center justify-center'">
                     <template x-if="getReceiptUrl(activeClaim) && !imageFailed">
                         <img :src="getReceiptUrl(activeClaim)"
                             x-on:error="imageFailed = true"
                             @click="modalPreviewSrc = getReceiptUrl(activeClaim); isHistoryModalOpen = true"
-                            class="max-w-full max-h-full object-contain rounded-lg shadow-xs cursor-zoom-in">
+                            class="object-contain shadow-xs cursor-zoom-in"
+                            :class="activeClaim.claim_type === 'Mileage' ? 'w-full h-auto rounded-xl border border-slate-200 shadow-sm' : 'w-full h-full max-h-[520px] rounded-lg'">
                     </template>
 
                     <template x-if="getReceiptUrl(activeClaim) && !imageFailed">
