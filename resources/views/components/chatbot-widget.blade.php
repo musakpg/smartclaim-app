@@ -285,7 +285,7 @@
                                     <div class="leading-normal" x-html="formatMarkdown(msg.text)"></div>
 
                                     <!-- Interactive Review: Shortcut Confirmation & Edit Details Buttons for General Claims -->
-                                    <template x-if="hasStructuredDetails(msg.text) && !isMileageDraft(msg.text) && (!msg.action || msg.action.status !== 'success')">
+                                    <template x-if="isCurrentPreview(msg) && hasStructuredDetails(msg.text) && !isMileageDraft(msg.text) && (!msg.action || msg.action.status !== 'success')">
                                         <div class="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-700/70 flex flex-wrap items-center gap-1.5">
                                             <!-- Fuel & Fleet Compliance Lock: When plate is missing or unspecified, hide Proceed and show Select Vehicle / Edit Details -->
                                             <template x-if="isFuelMissingPlate(msg.text)">
@@ -327,7 +327,7 @@
                                     </template>
 
                                     <!-- Interactive Mileage Draft Compliance & Review UI Card -->
-                                    <template x-if="isMileageDraft(msg.text) && (!msg.action || msg.action.status !== 'success')">
+                                    <template x-if="isCurrentPreview(msg) && isMileageDraft(msg.text) && (!msg.action || msg.action.status !== 'success')">
                                         <div class="mt-2.5 pt-2 border-t border-slate-200/70 dark:border-slate-700/70 space-y-2 w-full">
                                             <!-- Dashed Proof of Travel Upload Box -->
                                             <div class="p-1 rounded-xl border border-dashed border-blue-400/80 dark:border-blue-500/60 bg-blue-50/20 dark:bg-blue-950/20">
@@ -1168,9 +1168,11 @@ function chatbotWidget(config) {
                 const data = await response.json();
 
                 if (response.ok && data.status === 'success') {
+                    if (!data.action_executed && (this.hasStructuredDetails(data.reply) || this.isMileageDraft(data.reply))) this.openEditModal(data.reply, false);
                     if (data.action_executed?.tool === 'submit_claim' && data.action_executed?.status === 'success') {
                         window.smartClaimDrafts?.discard('{{ auth()->id() }}', 'chat');
                         this.savedDraft = null;
+                        this.draftClaim = { is_mileage: false, merchant_name: '', amount: '', category: '', vehicle_plate: '', description: '' };
                     }
                     this.messages.push({
                         id: Date.now() + 1,
@@ -1208,6 +1210,7 @@ function chatbotWidget(config) {
             } finally {
                 clearTimeout(requestTimer);
                 this.isLoading = false;
+                this.saveChatDraft();
                 this.scrollToBottom();
             }
         },
@@ -1228,6 +1231,8 @@ function chatbotWidget(config) {
 
             window.smartClaimDrafts?.discard('{{ auth()->id() }}', 'chat');
             this.savedDraft = null;
+            this.draftClaim = { is_mileage: false, merchant_name: '', amount: '', category: '', vehicle_plate: '', description: '' };
+            this.userInput = '';
             this.draftNotice = '';
             this.resetConfirmOpen = false;
             sessionStorage.removeItem('smartclaim_chatbot_open');
@@ -1391,6 +1396,10 @@ function chatbotWidget(config) {
             return str;
         },
 
+        isCurrentPreview(message) {
+            const last = this.messages.filter(item => item.sender === 'bot').at(-1);
+            return last?.id === message.id && !this.isLoading;
+        },
         hasStructuredDetails(text) {
             if (!text) return false;
             return /(?:Merchant|Peniaga|Kedai):\s*[^\n]+/i.test(text) &&
@@ -1513,7 +1522,7 @@ function chatbotWidget(config) {
             this.draftClaim.amount = (km * 0.60).toFixed(2);
         },
 
-        openEditModal(text) {
+        openEditModal(text, showModal = true) {
             if (this.isMileageDraft(text)) {
                 let origin = '';
                 let destination = '';
@@ -1592,9 +1601,9 @@ function chatbotWidget(config) {
                     description: purpose || (origin && destination ? `Official travel from ${origin} to ${destination}` : 'Mileage Allowance'),
                 };
 
-                this.editModalOpen = true;
+                this.editModalOpen = showModal;
                 this.$nextTick(() => {
-                    this.initPlacesAutocomplete();
+                    if (showModal) this.initPlacesAutocomplete();
                 });
                 return;
             }
@@ -1675,7 +1684,7 @@ function chatbotWidget(config) {
                 description: description || 'Expense submitted via SmartClaim AI Assistant',
             };
 
-            this.editModalOpen = true;
+            this.editModalOpen = showModal;
         },
 
         editDetails(text) {

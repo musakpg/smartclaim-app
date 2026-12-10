@@ -51,6 +51,9 @@ class ChatbotController extends Controller
         }
         $request->session()->put('chatbot_last_active', now()->timestamp);
         $userMessage = $request->input('message');
+        if (!$request->filled('approval_confirmation') && preg_match('/\b(budget|bajet|policy|polisi|check.*status|semak.*status|queue|payout)\b/i', (string) $userMessage)) {
+            $request->session()->forget(['chatbot_last_receipt', 'chatbot_ocr_baseline']);
+        }
         $receiptFile = $request->file('receipt');
         if ($request->filled('approval_confirmation')) {
             if ($receiptFile) {

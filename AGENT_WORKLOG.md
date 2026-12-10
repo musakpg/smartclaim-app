@@ -204,3 +204,13 @@
   - Change: Created local edit helpers; these are not release files.
 
 - Follow-up: tests/Feature/ClaimPhaseTwoTest.php now distinguishes pre-existing observer logs from decision logs and refreshes the fixture before a second transition.
+
+- Follow-up: `resources/views/components/chatbot-widget.blade.php`
+  - Reason: OCR previews must be saved automatically and old submit cards must not remain actionable after a topic change.
+  - Change: Save parsed preview fields without opening a modal; restore through the existing editor with proof reattachment; clear completed/reset drafts and limit submit cards to the current reply.
+- Follow-up: `app/Http/Controllers/ChatbotController.php`
+  - Reason: Topic switches must not retain old uploaded proof as active submission evidence.
+  - Change: Clear receipt/OCR context on budget, policy, status, queue or payout questions.
+- File: `tests/Browser/claim-drafts.test.cjs`
+  - Reason: Verify draft persistence and recovery, user isolation and receipt submit-chip deduplication independently of an LLM or production database.
+  - Change: Added Node behavior tests for storage, expiry, deduplicated suggestions and automatic OCR draft recovery without restoring file bytes.
