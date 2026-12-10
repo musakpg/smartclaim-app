@@ -3,6 +3,8 @@
 @section('title', 'SmartClaim - Analytics Dashboard')
 
 @section('content')
+    <x-claim-draft-resume />
+    @if(session('claim_draft_submitted'))<script>document.addEventListener('DOMContentLoaded', () => smartClaimDrafts.discard('{{ auth()->id() }}'));</script>@endif
             <div class="space-y-6 md:space-y-8">
 
                 <!-- Header Actions -->

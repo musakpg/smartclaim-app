@@ -12,7 +12,7 @@ class BudgetEnforcementService
      * Check if a claim breaches monthly or single-claim policy limits.
      * Returns: ['is_violation' => bool, 'reason' => string|null, 'current_month_spent' => float, 'monthly_cap' => float]
      */
-    public static function checkPolicy(int $userId, string $category, float $amount): array
+    public static function checkPolicy(int $userId, string $category, float $amount, ?int $excludeClaimId = null): array
     {
         $categoryRecord = \App\Models\Category::where('name', $category)
             ->orWhere('code', $category)
@@ -56,8 +56,10 @@ class BudgetEnforcementService
 
         $currentMonthSpent = (float) Claim::where('user_id', $userId)
             ->where('predicted_category', $category) // Removed non-existent 'expense_category' column
-            ->whereIn('status', ['Approved', 'Pre-Approved', 'Submitted', 'Pending'])
-            ->whereBetween('created_at', [$startOfMonth, $endOfMonth])
+            ->whereNotIn('status', ['Rejected', 'REVISION_REQUIRED', 'Cancelled', 'CANCELLED', 'Withdrawn', 'Draft'])
+            ->when($excludeClaimId, fn ($q) => $q->where('claim_id', '!=', $excludeClaimId))
+            ->whereDate('transaction_date', '>=', $startOfMonth->toDateString())
+            ->whereDate('transaction_date', '<=', Carbon::today()->toDateString())
             ->sum('amount');
 
         $projectedTotal = $currentMonthSpent + $amount;

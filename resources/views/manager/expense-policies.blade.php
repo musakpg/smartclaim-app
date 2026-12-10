@@ -11,7 +11,9 @@
         monthly_budget_cap: '',
         max_single_claim_limit: '',
         is_active: 1,
-        description: ''
+        description: '',
+        validity_days: {{ config('claims.validity_days') }},
+        date_violation_action: 'warn'
     }
 }">
 
@@ -137,7 +139,9 @@
                                                 monthly_budget_cap: '{{ $policy->monthly_budget_cap }}',
                                                 max_single_claim_limit: '{{ $policy->max_single_claim_limit }}',
                                                 is_active: {{ $policy->is_active ? 1 : 0 }},
-                                                description: '{{ addslashes($policy->description) }}'
+                                                description: '{{ addslashes($policy->description) }}',
+                                                validity_days: {{ $policy->validity_days ?? config('claims.validity_days') }},
+                                                date_violation_action: '{{ $policy->date_violation_action ?? config('claims.date_violation_action') }}'
                                             }; editModalOpen = true;" 
                                             class="w-8 h-8 rounded-lg bg-slate-50 hover:bg-blue-50 text-slate-400 hover:text-blue-600 flex items-center justify-center transition-colors border border-slate-100 hover:border-blue-200 cursor-pointer shadow-sm">
                                             <i class="fa-solid fa-pen text-xs"></i>
@@ -204,6 +208,10 @@
                 </div>
 
                 <div class="space-y-1.5">
+                    <label class="block text-xs font-bold text-slate-700">Claim validity (days)</label>
+                    <input type="number" name="validity_days" min="1" max="3660" required x-model="editPolicy.validity_days" class="w-full rounded-xl border p-2">
+                    <label class="block text-xs font-bold text-slate-700">Missing, future or expired claim date</label>
+                    <select name="date_violation_action" x-model="editPolicy.date_violation_action" class="w-full rounded-xl border p-2"><option value="warn">Flag for review</option><option value="block">Block submission</option><option value="ignore">Do not flag</option></select>
                     <label class="block text-xs font-bold text-slate-700">Policy Status</label>
                     <select name="is_active" x-model="editPolicy.is_active" class="w-full border border-slate-200 rounded-xl bg-white px-4 py-2.5 text-slate-800 focus:ring-2 focus:ring-blue-500 text-sm font-medium outline-none">
                         <option value="1">Active (Enforced)</option>

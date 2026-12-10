@@ -484,6 +484,9 @@
                                         </section>
                                     </template>
 
+                                    <template x-if="msg.action?.status === 'confirmation_required' && msg.action.data.decision_summary">
+                                        <p class="mt-2 text-xs text-slate-700" x-text="(msg.action.data.language === 'ms' ? 'Bajet bulan ini: RM ' : 'Month-to-date budget: RM ') + Number(msg.action.data.decision_summary.monthly_spent).toFixed(2) + ' / RM ' + Number(msg.action.data.decision_summary.monthly_cap).toFixed(2) + (msg.action.data.decision_summary.near_monthly_limit ? ' (near limit / menghampiri had)' : '')"></p>
+                                    </template>
                                     <!-- Standard Action Pill Tag -->
                                     <template x-if="msg.action && msg.action.tool !== 'submit_claim' && msg.action.status !== 'confirmation_required'">
                                         <div class="mt-2.5 flex items-center">
@@ -553,6 +556,11 @@
             </template>
         </div>
 
+        <div class="px-3 text-xs text-slate-600" role="status">
+            <template x-if="savedDraft"><p>Continue where you left <button type="button" @click="resumeChatDraft()" class="underline">Resume</button> <button type="button" @click="smartClaimDrafts.discard('{{ auth()->id() }}', 'chat'); savedDraft = null" class="underline">Discard</button></p></template>
+            <p x-text="draftNotice"></p>
+            <button type="button" @click="saveChatDraft(); draftNotice = 'Draft saved on this browser.'" class="underline">Save draft</button>
+        </div>
         <!-- Receipt Image Preview Chip (if selected) -->
         <template x-if="selectedFile">
             <div class="px-3.5 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-xs">
@@ -864,6 +872,7 @@
     </div>
 </div>
 
+<script src="{{ asset('js/claim-drafts.js') }}"></script>
 <script>
 function chatbotWidget(config) {
     return {
@@ -871,6 +880,8 @@ function chatbotWidget(config) {
         unreadCount: 0,
         messages: [],
         userInput: '',
+        draftNotice: '',
+        savedDraft: null,
         selectedFile: null,
         imagePreview: null,
         sessionReceiptPreview: null,
@@ -906,6 +917,12 @@ function chatbotWidget(config) {
 
         init() {
             this.setupQuickChips();
+            this.$watch('draftClaim', () => this.saveChatDraft());
+            this.$watch('userInput', () => this.saveChatDraft());
+            window.addEventListener('pagehide', () => this.saveChatDraft());
+            window.addEventListener('resume-chat-draft', () => this.resumeChatDraft());
+            window.addEventListener('discard-chat-draft', () => { this.savedDraft = null; this.userInput = ''; });
+            setTimeout(() => { this.savedDraft = window.smartClaimDrafts?.read('{{ auth()->id() }}', 'chat'); }, 500);
 
             const savedIsOpen = sessionStorage.getItem('smartclaim_chatbot_open');
             if (savedIsOpen === 'true') {
@@ -924,6 +941,21 @@ function chatbotWidget(config) {
             });
         },
 
+        saveChatDraft() {
+            if (this.isLoading || !window.smartClaimDrafts) return;
+            if (!this.userInput.trim() && !this.draftClaim.merchant_name && !this.draftClaim.origin) return;
+            smartClaimDrafts.save('{{ auth()->id() }}', 'chat', { userInput: this.userInput, draftClaim: this.draftClaim });
+        },
+        resumeChatDraft() {
+            const draft = window.smartClaimDrafts?.read('{{ auth()->id() }}', 'chat');
+            if (!draft) return;
+            this.userInput = String(draft.fields.userInput || '');
+            this.draftClaim = { ...this.draftClaim, ...draft.fields.draftClaim };
+            this.isOpen = true;
+            this.savedDraft = null;
+            this.draftNotice = 'Draft restored. Reattach proof and request a fresh preview before submitting.';
+            if (this.draftClaim.merchant_name || this.draftClaim.origin) this.editModalOpen = true;
+        },
         async loadHistory() {
             try {
                 if (!this.historyUrl) {
@@ -1086,6 +1118,10 @@ function chatbotWidget(config) {
             if (!text && !file && !approvalConfirmation) return;
             if (this.isLoading) return;
 
+            // Old confirmation cards cannot be used after a topic change or decision.
+            this.messages.forEach(message => {
+                if (message.action?.status === 'confirmation_required') message.action = null;
+            });
             const previewSnapshot = this.imagePreview;
             if (previewSnapshot) {
                 this.sessionReceiptPreview = previewSnapshot;
@@ -1116,8 +1152,11 @@ function chatbotWidget(config) {
                 formData.append('approval_confirmation_id', String(approvalConfirmationId));
             }
 
+            const requestController = new AbortController();
+            const requestTimer = setTimeout(() => requestController.abort(), {{ config('claims.request_timeout_seconds') }} * 1000);
             try {
                 const response = await fetch(this.messageUrl, {
+                    signal: requestController.signal,
                     method: 'POST',
                     headers: {
                         'X-CSRF-TOKEN': this.csrfToken,
@@ -1129,6 +1168,10 @@ function chatbotWidget(config) {
                 const data = await response.json();
 
                 if (response.ok && data.status === 'success') {
+                    if (data.action_executed?.tool === 'submit_claim' && data.action_executed?.status === 'success') {
+                        window.smartClaimDrafts?.discard('{{ auth()->id() }}', 'chat');
+                        this.savedDraft = null;
+                    }
                     this.messages.push({
                         id: Date.now() + 1,
                         sender: 'bot',
@@ -1157,12 +1200,13 @@ function chatbotWidget(config) {
                 this.messages.push({
                     id: Date.now() + 1,
                     sender: 'bot',
-                    text: 'Connection error while communicating with the assistant. Please try again.',
+                    text: 'The request could not be completed in time. Check claim history before retrying a submission or approval. Your draft is kept.',
                     timestamp: this.formatTime(new Date()),
                     action: null,
                     is_error: true
                 });
             } finally {
+                clearTimeout(requestTimer);
                 this.isLoading = false;
                 this.scrollToBottom();
             }
@@ -1182,6 +1226,9 @@ function chatbotWidget(config) {
                 return;
             }
 
+            window.smartClaimDrafts?.discard('{{ auth()->id() }}', 'chat');
+            this.savedDraft = null;
+            this.draftNotice = '';
             this.resetConfirmOpen = false;
             sessionStorage.removeItem('smartclaim_chatbot_open');
             sessionStorage.removeItem('smartclaim_chatbot_unread');
@@ -1302,7 +1349,10 @@ function chatbotWidget(config) {
                     if (act) actions.push(act);
                 }
             }
-            return actions;
+            return [...new Set(actions)].filter(action => {
+                const hasPrimary = this.hasStructuredDetails(text) || this.isMileageDraft(text);
+                return !hasPrimary || !/(proceed.*submit|submit.*claim|hantar.*tuntutan|teruskan.*hantar)/i.test(action);
+            });
         },
 
         normalizeActionText(text) {

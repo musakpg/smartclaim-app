@@ -30,6 +30,11 @@ class AuditLog extends Model
      */
     public static function log($action, $claimId = null, $oldValues = null, $newValues = null, $userId = null, $eventCategory = null, $modelType = null, $modelId = null)
     {
+        $newValues = array_merge((array) $newValues, [
+            'actor_role' => auth()->user()->role ?? 'System',
+            'recorded_at' => now()->toIso8601String(),
+        ]);
+
         return self::create([
             'user_id' => $userId ?? auth()->id() ?? 1,
             'claim_id' => $claimId,

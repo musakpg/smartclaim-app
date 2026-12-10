@@ -452,6 +452,9 @@ class ClaimSubmissionController extends Controller
                 ]
             );
 
+            app(\App\Services\ClaimReviewService::class)->apply($claim);
+            $claim->save();
+
             // Log the fraud analysis result as a separate forensic audit node
             AuditLog::log(
                 'FRAUD_ANALYZED',
@@ -496,8 +499,11 @@ class ClaimSubmissionController extends Controller
                 );
             }
 
-            return redirect()->route('dashboard')->with('success', 'Claim voucher submitted successfully for audit.');
+            return redirect()->route('dashboard')->with('claim_draft_submitted', true)->with('success', 'Claim voucher submitted successfully for audit.');
 
+        } catch (\Illuminate\Validation\ValidationException $e) {
+            DB::rollBack();
+            throw $e;
         } catch (\Throwable $e) {
             DB::rollBack();
             Log::error('Claim Submission Error: ' . $e->getMessage());
@@ -755,6 +761,7 @@ class ClaimSubmissionController extends Controller
 
             // Revert status to Submitted/Pending for Auditor re-verification
             $claim->status = 'Pending';
+            app(\App\Services\ClaimReviewService::class)->apply($claim);
             $claim->save();
 
             // Record event in AuditLog

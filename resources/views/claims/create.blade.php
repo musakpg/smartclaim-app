@@ -9,6 +9,7 @@
 @endpush
 
 @section('content')
+<script src="{{ asset('js/claim-drafts.js') }}"></script>
 <div x-data="ocrForm()" @google-maps-loaded.window="initGoogleMapsDependentLogic()" class="w-full space-y-6">
 
                 <!-- Header Title Banner -->
@@ -79,6 +80,13 @@
 
                 <!-- Primary Form Card -->
                 <div class="bg-white p-4 md:p-6 rounded-3xl border border-slate-200/60 shadow-xs">
+                    <section class="rounded-xl border bg-slate-50 p-3 text-xs mb-3 space-y-2">
+                        <p x-show="draftAvailable">Continue where you left: an unfinished claim is saved on this browser.</p>
+                        <button type="button" x-show="draftAvailable" @click="resumeDraft()" class="underline mr-3">Resume draft</button>
+                        <button type="button" x-show="draftAvailable" @click="discardDraft()" class="underline mr-3">Discard draft</button>
+                        <button type="button" @click="saveDraft(true)" class="underline">Save draft</button>
+                        <p role="status" x-text="draftNotice"></p>
+                    </section>
                     <form id="claimForm" action="/claims/store" method="POST"
                         enctype="multipart/form-data" class="space-y-6" @submit="submitForm($event)">
                         @csrf
@@ -741,7 +749,33 @@
                     return policy ? parseFloat(policy.max_single_claim_limit).toFixed(2) : '0.00';
                 },
 
+                draftNotice: '',
+                draftAvailable: false,
+                draftFields: ['activeForm', 'selectedVehicleId', 'vehicleType', 'vehiclePlate', 'mileageKm', 'mileageTitle', 'merchant', 'invoiceNo', 'location', 'date', 'amount', 'paymentMethod', 'category', 'businessPurpose', 'items'],
+                saveDraft(intentional = false) {
+                    if (this.isSubmitting) return;
+                    const fields = Object.fromEntries(this.draftFields.map(key => [key, this[key]]));
+                    if (!fields.merchant && !fields.businessPurpose && !fields.mileageTitle && !fields.amount && !fields.mileageKm) return;
+                    const saved = smartClaimDrafts.save('{{ auth()->id() }}', 'form', fields);
+                    if (intentional) this.draftNotice = saved ? 'Draft saved on this browser. Reattach proof when resuming.' : 'Browser storage is unavailable. Keep this page open to preserve your entries.';
+                },
+                resumeDraft() {
+                    const draft = smartClaimDrafts.read('{{ auth()->id() }}');
+                    if (!draft) return;
+                    this.draftFields.forEach(key => { if (Object.hasOwn(draft.fields, key)) this[key] = draft.fields[key]; });
+                    this.draftAvailable = false;
+                    this.draftNotice = 'Draft restored. Reattach your receipt or route proof before submitting.';
+                },
+                discardDraft() {
+                    smartClaimDrafts.discard('{{ auth()->id() }}');
+                    this.draftAvailable = false;
+                    this.draftNotice = 'Saved draft discarded.';
+                },
                 init() {
+                    this.draftAvailable = !!smartClaimDrafts.read('{{ auth()->id() }}');
+                    if (new URLSearchParams(location.search).get('resume') === '1') this.resumeDraft();
+                    this.draftFields.forEach(key => this.$watch(key, () => this.saveDraft()));
+                    window.addEventListener('pagehide', () => this.saveDraft());
                     const amountInput = document.getElementById('amount_input');
                     if (amountInput) {
                         this.currencyMask = IMask(amountInput, {

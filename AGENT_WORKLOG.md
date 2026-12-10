@@ -122,3 +122,83 @@
 - File: `AGENT_WORKLOG.md`
   - Reason: Record the accountability trail for every file changed in this fix.
   - Change: Added timestamped reasons and change summaries for the PWA, chatbot, and regression-test updates.
+
+# 2026-12-11 07:07 +08:00
+- File: `app/Services/ClaimReviewService.php`
+  - Reason: Date-policy and near-duplicate checks were inconsistent across submission and review paths.
+  - Change: Added configured date validation, advisory near-duplicate findings, policy rechecks, and live budget decision summaries.
+- File: `config/claims.php`
+  - Reason: Avoid scattered validity and timeout magic values.
+  - Change: Centralize default 90-day validity, warning action, near-budget threshold, confirmation expiry and request timeout.
+- File: `database/migrations/2026_12_11_000002_add_claim_validity_to_expense_policies.php`
+  - Reason: Persist company policy validity settings on MySQL and TiDB.
+  - Change: Add validity_days and date_violation_action with safe warning defaults.
+- File: `public/js/claim-drafts.js`
+  - Reason: Unsubmitted form and chatbot fields were lost on navigation.
+  - Change: Add per-user browser draft storage, expiry, resume and discard without file bytes or confirmation tokens.
+- File: `resources/views/components/claim-decision-review.blade.php`
+  - Reason: Approval needed an inspectable editable review step.
+  - Change: Show live budget/risk/flags, notes, optional receipt corrections and explicit confirmation checkbox.
+- File: `resources/views/components/claim-draft-resume.blade.php`
+  - Reason: Dashboard needed a restrained draft recovery entry.
+  - Change: Show browser-scoped unfinished form/chat drafts with resume/discard and reattachment guidance.
+- File: `tests/Feature/ClaimPhaseTwoTest.php`
+  - Reason: Protect date, duplicate, correction, confirmation and audit boundaries.
+  - Change: Add behavior tests for configured validity, advisory matches, cross-role restrictions, atomic edits, rejection/revision logs and stale confirmations.
+- File: `app/Http/Controllers/ChatbotController.php`
+  - Reason: Old confirmations survived topic changes and claim changes after a preview.
+  - Change: Clear topic-switched/idle state, use configured expiry, and verify a locked claim fingerprint before confirmation.
+- File: `app/Http/Controllers/Finance/ClaimAuditingController.php`
+  - Reason: Finance decision panels needed real budget context.
+  - Change: Supply decision summaries for visible paginated/AJAX claims.
+- File: `app/Http/Controllers/Manager/ClaimVerificationController.php`
+  - Reason: Reviewers needed controlled corrections and accurate decision history.
+  - Change: Validate allowlisted receipt corrections under the existing row lock, recompute review flags, preserve notes, and record actual pre-save fields/status; enforce demo separation.
+- File: `app/Http/Controllers/Manager/ExpensePolicyController.php`
+  - Reason: Managers needed validated date-policy settings.
+  - Change: Accept bounded validity-day values and warn/block/ignore choices.
+- File: `app/Http/Controllers/Staff/ClaimSubmissionController.php`
+  - Reason: Form submission/resubmission needed common review and draft completion signaling.
+  - Change: Apply date/duplicate/policy checks in the transaction, propagate validation failures safely, and signal successful draft completion.
+- File: `app/Models/AuditLog.php`
+  - Reason: Event metadata needed consistent role and timestamp.
+  - Change: Attach actor role and ISO timestamp to recorded after-state payloads.
+- File: `app/Models/ExpensePolicy.php`
+  - Reason: Date validity was not configurable per policy.
+  - Change: Allow validity-day and date-action policy fields.
+- File: `app/Services/BudgetEnforcementService.php`
+  - Reason: Budget enforcement differed from MTD reporting and could count the edited claim twice.
+  - Change: Use inclusive transaction-date MTD bounds, exclude returned/cancelled claims, and allow excluding the current claim.
+- File: `app/Services/ChatbotActionService.php`
+  - Reason: Chatbot submission bypassed advisory checks and approval source states were too broad.
+  - Change: Apply common claim review, return decision summaries/fingerprints, restrict preview states/demo scope, and include soft/date warnings in flagged queues.
+- File: `app/Services/GeminiChatbotService.php`
+  - Reason: Structured flag arrays printed poorly and pending approvals needed a snapshot.
+  - Change: Render meaningful localized flag descriptions, ignore check-only findings, attach preview fingerprint, and extend status translations.
+- File: `resources/views/auth/login.blade.php`
+  - Reason: Cold-start sign-in gave no progress feedback.
+  - Change: Show immediate sign-in status and delayed server wake-up guidance during the normal browser POST.
+- File: `resources/views/claims/create.blade.php`
+  - Reason: Claim fields needed intentional and automatic draft recovery.
+  - Change: Watch editable fields, save on changes/navigation, restore safely, and require file reattachment.
+- File: `resources/views/components/chatbot-widget.blade.php`
+  - Reason: Duplicate submit chips, stale buttons, drafts and stalled requests harmed interaction.
+  - Change: Deduplicate submit suggestions, invalidate old approval controls, add browser draft recovery and bounded request handling with safe retry guidance.
+- File: `resources/views/dashboard.blade.php`
+  - Reason: Saved drafts were undiscoverable and successful submissions left stale drafts.
+  - Change: Include draft recovery card and clear the submitted form draft after successful persistence.
+- File: `resources/views/finance/auditing.blade.php`
+  - Reason: Finance pre-approval lacked an explicit review/edit step.
+  - Change: Include the shared decision summary/correction/notes controls before pre-approval.
+- File: `resources/views/manager/expense-policies.blade.php`
+  - Reason: Policy validity settings needed an editable interface.
+  - Change: Add validity days and warning/block/ignore settings to the existing policy editor.
+- File: `resources/views/manager/verification.blade.php`
+  - Reason: Manager approval lacked an explicit review/edit step.
+  - Change: Include shared decision summary/correction/notes controls before final approval.
+- File: `AGENT_WORKLOG.md`
+  - Reason: Maintain the required per-file accountability trail.
+  - Change: Record each Phase 1/2 implementation and regression-test change.
+- Local tooling (outside repository): `phase2_edit.py`, `phase2_ui.py`, `phase2_drafts.py`, `phase2_finish.py`, `phase2_tests.py` in the agent working directory.
+  - Reason: Apply bounded replacements and construct regression cases without changing unrelated files.
+  - Change: Created local edit helpers; these are not release files.

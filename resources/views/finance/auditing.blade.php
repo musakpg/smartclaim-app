@@ -438,9 +438,10 @@
                             <button type="button" @click="isRevisionModalOpen = true" class="w-full py-2.5 bg-amber-500 hover:bg-amber-600 text-white font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer transition-all active:scale-[0.98] flex items-center justify-center gap-1.5 shadow-sm">
                                 <i class="fa-solid fa-rotate-left text-xs"></i> Request Revision
                             </button>
-                            <form :action="'/finance/claims/' + activeClaim.claim_id + '/status'" method="POST" class="w-full" x-data="{ loading: false }" @submit="loading = true">
+                            <form :action="'/finance/claims/' + activeClaim.claim_id + '/status'" method="POST" class="w-full col-span-2" x-data="{ loading: false, reviewOpen: true, correctFields: false, decisionNote: 'Reviewed supporting evidence' }" @submit="loading = true">
                                 @csrf 
                                 <input type="hidden" name="status" value="Approved">
+                                <x-claim-decision-review />
                                 <button type="submit" :disabled="loading"
                                     class="w-full py-2.5 bg-[#00e1b1] hover:bg-[#00cda1] text-slate-950 font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm">
                                     <template x-if="loading"><i class="fa-solid fa-spinner fa-spin"></i></template>

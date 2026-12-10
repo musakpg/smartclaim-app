@@ -69,7 +69,7 @@ class ChatbotActionService
             return ['status' => 'error', 'message' => 'A valid numeric claim ID is required for approval.'];
         }
 
-        $claim = Claim::with('user')->find((int) $matches[1]);
+        $claim = Claim::with('user')->where('is_demo', (bool) $user->is_demo)->find((int) $matches[1]);
         if (!$claim) {
             return ['status' => 'not_found', 'message' => 'The requested claim was not found.'];
         }
@@ -81,7 +81,7 @@ class ChatbotActionService
         if ($name === 'pre_approve_claim' && $claim->status !== 'Pending') {
             return ['status' => 'invalid_state', 'message' => "CLM-{$claim->claim_id} is {$claim->status}; Finance pre-approval is only available while it is Pending."];
         }
-        if ($name === 'final_approve_claim' && in_array($claim->status, ['Approved', 'Reimbursed', 'Rejected'], true)) {
+        if ($name === 'final_approve_claim' && !in_array($claim->status, ['Pending', 'Pre-Approved', 'Pending Manager'], true)) {
             return ['status' => 'invalid_state', 'message' => "CLM-{$claim->claim_id} is already {$claim->status} and cannot be approved again."];
         }
 
@@ -104,6 +104,8 @@ class ChatbotActionService
             'is_policy_violation' => (bool) $claim->is_policy_violation,
             'policy_violation_reason' => $claim->policy_violation_reason,
             'notes' => $notes,
+            'decision_summary' => app(ClaimReviewService::class)->summary($claim),
+            'fingerprint' => hash('sha256', json_encode($claim->getAttributes())),
             'args' => $args,
         ];
     }
@@ -350,6 +352,9 @@ class ChatbotActionService
                 'is_demo' => (bool) ($user->is_demo ?? false),
             ]);
 
+            app(ClaimReviewService::class)->apply($claim);
+            $claim->save();
+
             AuditLog::log(
                 'CLAIM_SUBMITTED',
                 $claim->claim_id,
@@ -490,7 +495,8 @@ class ChatbotActionService
                 $claimsQuery->whereIn('status', ['Pending', 'Pre-Approved', 'Pending Manager']);
             } elseif ($statusFilter === 'flagged') {
                 $claimsQuery->where(function ($query) {
-                    $query->where('risk_score', '>=', 50)->orWhere('is_policy_violation', true);
+                    $query->where('risk_score', '>=', 50)->orWhere('is_policy_violation', true)
+                        ->orWhere('fraud_flags', 'like', '%SOFT_DUPLICATE_CANDIDATE%')->orWhere('fraud_flags', 'like', '%CLAIM_DATE_INVALID%');
                 });
             }
 
@@ -569,7 +575,8 @@ class ChatbotActionService
             $claimsQuery->where('status', 'Approved');
         } elseif ($statusFilter === 'flagged') {
             $claimsQuery->where(function ($query) {
-                $query->where('risk_score', '>=', 50)->orWhere('is_policy_violation', true);
+                $query->where('risk_score', '>=', 50)->orWhere('is_policy_violation', true)
+                        ->orWhere('fraud_flags', 'like', '%SOFT_DUPLICATE_CANDIDATE%')->orWhere('fraud_flags', 'like', '%CLAIM_DATE_INVALID%');
             });
         } elseif ($statusFilter === 'recent') {
             // No status restriction.
@@ -626,7 +633,7 @@ class ChatbotActionService
             $claims = Claim::query()
                 ->whereDate('transaction_date', '>=', $start)
                 ->whereDate('transaction_date', '<=', $end)
-                ->where('status', '!=', 'Rejected')
+                ->whereNotIn('status', ['Rejected', 'REVISION_REQUIRED', 'Cancelled', 'CANCELLED', 'Withdrawn', 'Draft'])
                 ->where(function ($query) use ($categoryName, $policy) {
                     $query->where('predicted_category', $categoryName);
                     if ($policy->category_id) {

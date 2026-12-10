@@ -276,6 +276,7 @@ class GeminiChatbotService
                             'claim_id' => (int) $actionResult['claim_id'],
                             'user_id' => (int) ($currentUser->user_id ?? $currentUser->id),
                             'language' => $language,
+                            'fingerprint' => $actionResult['fingerprint'],
                             'created_at' => now()->timestamp,
                         ]]);
                     }
@@ -455,6 +456,8 @@ class GeminiChatbotService
             'Approved' => 'Diluluskan',
             'Rejected' => 'Ditolak',
             'Reimbursed' => 'Dibayar balik',
+            'REVISION_REQUIRED' => 'Perlu pembetulan',
+            'Cancelled', 'CANCELLED', 'Withdrawn' => 'Dibatalkan',
             default => $status,
         };
     }
@@ -623,7 +626,13 @@ class GeminiChatbotService
                 }
                 $reason = trim((string) ($claim['policy_violation_reason'] ?? ''));
                 if ($reason === '' && is_array($fraudFlags)) {
-                    $reason = implode('; ', array_filter(array_map('strval', $fraudFlags)));
+                    $reason = implode('; ', array_filter(array_map(function ($flag) use ($isMalay) {
+                        if (!is_array($flag)) return (string) $flag;
+                        if (($flag['severity'] ?? '') === 'INFO') return '';
+                        $description = (string) ($flag['description'] ?? $flag['title'] ?? $flag['flag_type'] ?? '');
+                        $parts = explode(' / ', $description, 2);
+                        return $isMalay ? ($parts[1] ?? $parts[0]) : $parts[0];
+                    }, $fraudFlags)));
                 }
                 $isFlagged = !empty($claim['is_policy_violation']) || (int) ($claim['risk_score'] ?? 0) >= 50 || $reason !== '';
                 if ($isFlagged && $reason === '') {

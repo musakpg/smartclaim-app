@@ -27,6 +27,8 @@ class ExpensePolicyController extends Controller
             'max_single_claim_limit' => 'required|numeric|min:0',
             'is_active' => 'required|boolean',
             'description' => 'nullable|string|max:255',
+            'validity_days' => 'sometimes|required|integer|min:1|max:3660',
+            'date_violation_action' => 'sometimes|required|in:warn,block,ignore',
         ]);
 
         $policy = ExpensePolicy::findOrFail($id);
@@ -35,6 +37,8 @@ class ExpensePolicyController extends Controller
             'max_single_claim_limit' => $request->input('max_single_claim_limit'),
             'is_active' => (bool) $request->input('is_active'),
             'description' => $request->input('description'),
+            'validity_days' => $request->input('validity_days', $policy->validity_days ?? config('claims.validity_days')),
+            'date_violation_action' => $request->input('date_violation_action', $policy->date_violation_action ?? config('claims.date_violation_action')),
         ]);
 
         return redirect()->back()->with('success', "Policy parameters for '{$policy->category->name}' updated successfully.");

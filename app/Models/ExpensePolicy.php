@@ -15,6 +15,8 @@ class ExpensePolicy extends Model
         'max_single_claim_limit',
         'is_active',
         'description',
+        'validity_days',
+        'date_violation_action',
     ];
 
     public function category()

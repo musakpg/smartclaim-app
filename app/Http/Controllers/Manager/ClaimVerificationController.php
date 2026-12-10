@@ -44,6 +44,7 @@ class ClaimVerificationController extends Controller
 
         $claims = $claimsQuery->paginate(10)->withQueryString();
         $claims->getCollection()->transform(function ($c) {
+            $c->decision_summary = app(\App\Services\ClaimReviewService::class)->summary($c);
             $c->user_name = $c->user->name ?? 'Staff User';
             return $c;
         });
@@ -86,6 +87,11 @@ class ClaimVerificationController extends Controller
 
         $rules = [
             'status' => 'required|in:Approved,Rejected,Pre-Approved,REVISION_REQUIRED',
+            'review_edits' => 'nullable|array:merchant_name,amount,transaction_date,business_purpose',
+            'review_edits.merchant_name' => 'required_with:review_edits|string|max:255',
+            'review_edits.amount' => 'required_with:review_edits|numeric|min:0.01|max:99999999.99',
+            'review_edits.transaction_date' => 'required_with:review_edits|date',
+            'review_edits.business_purpose' => 'nullable|string|max:2000',
         ];
 
         // Conditional Validation Engine: Revision vs Rejection
@@ -154,6 +160,14 @@ class ClaimVerificationController extends Controller
                 abort(403, 'Unauthorized action: You cannot approve or reject your own claim.');
             }
 
+            abort_unless((bool) $claim->is_demo === (bool) Auth::user()->is_demo, 404);
+            $before = $claim->only(['status', 'merchant_name', 'amount', 'transaction_date', 'business_purpose']);
+            if ($request->has('review_edits')) {
+                abort_if($claim->claim_type === 'Mileage', 422, 'Mileage fields must be corrected by the claimant and recalculated by the server.');
+                $claim->fill($request->input('review_edits'));
+                app(\App\Services\ClaimReviewService::class)->apply($claim);
+            }
+            $claim->remarks = $request->input('remarks', $claim->remarks);
             $finalStatus = $targetStatus;
 
             if ($targetStatus === 'Approved') {
@@ -182,9 +196,10 @@ class ClaimVerificationController extends Controller
             AuditLog::log(
                 "CLAIM_{$finalStatus}",
                 $claim->claim_id,
-                ['status' => $claim->getOriginal('status')],
+                $before,
                 [
                     'status' => $finalStatus,
+                    'fields' => $claim->only(['merchant_name', 'amount', 'transaction_date', 'business_purpose']),
                     'signed_by' => Auth::user()->name ?? 'System',
                     'actor_role' => Auth::user()->role ?? 'System',
                     'revision_reason' => $claim->revision_reason,

@@ -40,6 +40,7 @@ class ClaimAuditingController extends Controller
                         'user_role' => $log->user->role ?? 'System',
                     ]))->values()->toArray(),
                     'forensic_hash' => hash('sha256', $c->claim_id . $c->created_at . ((float) $c->amount > 0 ? (float) $c->amount : (float) $c->calculated_amount)),
+                    'decision_summary' => app(\App\Services\ClaimReviewService::class)->summary($c),
                     'integrity_badges' => $this->integrityBadges($c),
                 ]);
             });
@@ -67,6 +68,7 @@ class ClaimAuditingController extends Controller
 
         $claims = $claimsQuery->paginate(10)->withQueryString();
         $claims->getCollection()->transform(function ($c) {
+            $c->decision_summary = app(\App\Services\ClaimReviewService::class)->summary($c);
             $c->user_name = $c->user->name ?? 'Unknown Staff';
             $c->user_role = $c->user->role ?? 'Staff';
             $c->formatted_time = $c->created_at->format('Y-m-d H:i');

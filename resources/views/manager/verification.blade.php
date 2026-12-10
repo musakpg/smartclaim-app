@@ -438,9 +438,10 @@
                             </button>
 
                             <!-- Final Approval Action: Directly Commits State Change & Audit Log -->
-                            <form :action="'/manager/claims/' + activeClaim.claim_id + '/status'" method="POST" class="w-full" x-data="{ loading: false }" @submit="loading = true">
+                            <form :action="'/manager/claims/' + activeClaim.claim_id + '/status'" method="POST" class="w-full col-span-2" x-data="{ loading: false, reviewOpen: true, correctFields: false, decisionNote: 'Reviewed supporting evidence' }" @submit="loading = true">
                                 @csrf
                                 <input type="hidden" name="status" value="Approved">
+                                <x-claim-decision-review />
                                 <button type="submit" :disabled="loading" class="w-full py-2.5 bg-emerald-600 hover:bg-emerald-700 text-white font-black text-xs uppercase tracking-wider rounded-xl cursor-pointer transition-all active:scale-[0.98] disabled:opacity-50 flex items-center justify-center gap-1.5 shadow-sm">
                                     <template x-if="loading"><i class="fa-solid fa-spinner fa-spin text-xs"></i></template>
                                     <template x-if="!loading"><i class="fa-solid fa-stamp text-xs"></i></template>

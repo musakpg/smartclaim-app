@@ -45,6 +45,11 @@ class ChatbotController extends Controller
             ], 422);
         }
 
+        $lastActive = (int) $request->session()->get('chatbot_last_active', now()->timestamp);
+        if (now()->timestamp - $lastActive > (int) config('claims.confirmation_timeout_seconds')) {
+            $request->session()->forget(['chatbot_pending_approval', 'chatbot_last_receipt', 'chatbot_ocr_baseline', 'chatbot_history']);
+        }
+        $request->session()->put('chatbot_last_active', now()->timestamp);
         $userMessage = $request->input('message');
         $receiptFile = $request->file('receipt');
         if ($request->filled('approval_confirmation')) {
@@ -61,6 +66,9 @@ class ChatbotController extends Controller
             ], 422);
         }
 
+        // Any new conversational turn invalidates the previous approval buttons.
+        $request->session()->forget('chatbot_pending_approval');
+        $request->session()->forget('chatbot_submission_confirmation');
         $receiptAttachment = null;
 
         if ($receiptFile) {
@@ -287,7 +295,7 @@ class ChatbotController extends Controller
      */
     public function resetSession(Request $request): JsonResponse
     {
-        $request->session()->forget(['chatbot_history', 'chatbot_last_receipt', 'chatbot_ui_messages', 'chatbot_pending_approval']);
+        $request->session()->forget(['chatbot_history', 'chatbot_last_receipt', 'chatbot_ui_messages', 'chatbot_pending_approval', 'chatbot_last_active', 'chatbot_ocr_baseline']);
 
         return response()->json([
             'status' => 'success',
@@ -310,7 +318,7 @@ class ChatbotController extends Controller
             || !in_array($pending['tool'] ?? null, ['pre_approve_claim', 'final_approve_claim'], true)
             || (int) ($pending['claim_id'] ?? 0) !== $claimId
             || (int) ($pending['user_id'] ?? 0) !== $userId
-            || (now()->timestamp - (int) ($pending['created_at'] ?? 0)) > 300) {
+            || (now()->timestamp - (int) ($pending['created_at'] ?? 0)) > (int) config('claims.confirmation_timeout_seconds')) {
             $request->session()->forget('chatbot_pending_approval');
             $reply = $isMalay
                 ? 'Pengesahan ini telah tamat tempoh. Sila minta semakan baharu sebelum meluluskan.'
@@ -323,7 +331,13 @@ class ChatbotController extends Controller
             $status = 'cancelled';
             $action = null;
         } else {
-            $result = $this->actionService->executeAction($pending['tool'], $pending['args']);
+            $result = \Illuminate\Support\Facades\DB::transaction(function () use ($pending, $claimId) {
+                $claim = Claim::lockForUpdate()->find($claimId);
+                if (!$claim || (isset($pending['fingerprint']) && !hash_equals($pending['fingerprint'], hash('sha256', json_encode($claim->getAttributes()))))) {
+                    return ['status' => 'expired', 'message' => 'Claim details changed after this preview. Request a new review before confirming.'];
+                }
+                return $this->actionService->executeAction($pending['tool'], $pending['args']);
+            });
             $request->session()->forget('chatbot_pending_approval');
             $languagePrompt = $isMalay ? 'Sahkan CLM-' . $claimId : $userMessage;
             $reply = $this->geminiService->formatActionResponse($pending['tool'], $result, $languagePrompt);

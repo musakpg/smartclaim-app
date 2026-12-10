@@ -60,7 +60,8 @@
             </div>
         @endif
 
-        <form action="/login/process" method="POST" class="space-y-5">
+        <form action="/login/process" method="POST" class="space-y-5" x-data="{ signingIn: false, slow: false }" @submit="signingIn = true; setTimeout(() => slow = true, 8000)">
+            <p x-show="signingIn" x-cloak role="status" class="text-xs text-slate-600" x-text="slow ? 'The server is taking longer to wake up. Please wait for the sign-in result.' : 'Signing in securely…'"></p>
             
             @csrf
 
