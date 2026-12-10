@@ -229,9 +229,23 @@ class GeminiChatbotService
                 $toolName = $functionCallPart['name'];
                 $toolArgs = $functionCallPart['args'] ?? [];
 
-                // Delegate execution to ChatbotActionService with strict RBAC
+                // Approval mutations always pause for a user confirmation in the widget.
                 $activeReceipt = $receiptAttachment ?? $sessionReceipt;
-                $actionResult = $this->actionService->executeAction($toolName, $toolArgs, $activeReceipt);
+                if (in_array($toolName, ['pre_approve_claim', 'final_approve_claim'], true)) {
+                    $actionResult = $this->actionService->previewApprovalAction($toolName, $toolArgs);
+                    if (($actionResult['status'] ?? null) === 'confirmation_required') {
+                        $currentUser = Auth::user();
+                        session(['chatbot_pending_approval' => [
+                            'tool' => $toolName,
+                            'args' => $actionResult['args'],
+                            'claim_id' => (int) $actionResult['claim_id'],
+                            'user_id' => (int) ($currentUser->user_id ?? $currentUser->id),
+                            'created_at' => now()->timestamp,
+                        ]]);
+                    }
+                } else {
+                    $actionResult = $this->actionService->executeAction($toolName, $toolArgs, $activeReceipt);
+                }
 
                 // Append model's tool call turn to history (preserving thoughts and thoughtSignature for Gemini 3)
                 $normalizedModelParts = [];
@@ -272,49 +286,9 @@ class GeminiChatbotService
                 $history[] = $functionResponseTurn;
                 $sanitizedHistory[] = $functionResponseTurn;
 
-                // Call Gemini again with function output for final conversational response
-                $secondPayload = [
-                    'contents' => $sanitizedHistory,
-                    'systemInstruction' => [
-                        'parts' => [
-                            ['text' => $systemInstruction],
-                        ],
-                    ],
-                    'tools' => $tools,
-                    'generationConfig' => $this->buildGenerationConfig($activeModel),
-                ];
-
-                $secondResponse = Http::timeout(45)
-                    ->withHeaders([
-                        'Content-Type' => 'application/json',
-                        'Accept' => 'application/json',
-                    ])
-                    ->withOptions([
-                        'curl' => [CURLOPT_IPRESOLVE => CURL_IPRESOLVE_V4]
-                    ])
-                    ->post($url, $secondPayload);
-
-                $conversationalReply = "I have processed the requested action: {$toolName}.";
-
-                if ($secondResponse->successful()) {
-                    $secondCandidate = $secondResponse->json('candidates.0');
-                    if (!empty($secondCandidate['content']['parts'])) {
-                        $replyTexts = [];
-                        foreach ($secondCandidate['content']['parts'] as $p) {
-                            if (!empty($p['text'])) {
-                                $replyTexts[] = $p['text'];
-                            }
-                        }
-                        if (!empty($replyTexts)) {
-                            $conversationalReply = implode("\n\n", $replyTexts);
-                        }
-                    }
-                } else {
-                    $this->logApiError('Gemini Second Turn Error', $secondResponse);
-                    if (!empty($actionResult['message'])) {
-                        $conversationalReply = $actionResult['message'];
-                    }
-                }
+                // Use the trusted action result directly. A second model turn used to
+                // replace useful results with generic or invented summaries.
+                $conversationalReply = $this->formatActionResponse($toolName, $actionResult, $userMessage);
 
                 // Add model's final conversational reply to history
                 $history[] = [
@@ -463,6 +437,112 @@ class GeminiChatbotService
         return $config;
     }
 
+    /** Format structured action results without asking the model to summarize them. */
+    public function formatActionResponse(string $toolName, array $result, ?string $userMessage = null): string
+    {
+        if (($result['status'] ?? null) !== 'success' && ($result['status'] ?? null) !== 'confirmation_required') {
+            return (string) ($result['message'] ?? 'I could not complete that action. Please check the claim and try again.');
+        }
+
+        $isMalay = (bool) preg_match('/\b(tindakan|tuntut|tuntutan|resit|semak|bantu|saya|nak|buat|baki|kenderaan|kereta|syarikat|elaun|petrol|minyak|mohon|sahkan|luluskan)\b/i', trim((string) $userMessage));
+        $voucher = $result['voucher_no'] ?? (!empty($result['claim_id']) ? 'CLM-' . $result['claim_id'] : null);
+
+        if (($result['status'] ?? null) === 'confirmation_required') {
+            $risk = isset($result['risk_score']) ? 'Risk score: ' . (int) $result['risk_score'] . '/100.' : '';
+            $policy = !empty($result['is_policy_violation'])
+                ? 'Policy flag: ' . ($result['policy_violation_reason'] ?: 'Review required.')
+                : 'No policy violation is recorded.';
+            if ($isMalay) {
+                return "Sila semak sebelum meluluskan **{$voucher}**: {$result['merchant_name']}, RM " . number_format((float) $result['amount'], 2) . ". Status semasa: {$result['current_status']}. {$risk} {$policy}\nCatatan dicadangkan: {$result['notes']}\nSahkan dengan butang **Confirm** untuk menukar status kepada {$result['new_status']}, atau pilih **Cancel**. Tiada perubahan dibuat lagi.";
+            }
+
+            return "Review before approving **{$voucher}**: {$result['merchant_name']}, RM " . number_format((float) $result['amount'], 2) . ". Current status: {$result['current_status']}. {$risk} {$policy}\nProposed notes: {$result['notes']}\nChoose **Confirm** to change the status to {$result['new_status']}, or **Cancel**. No change has been made yet.";
+        }
+
+        if ($toolName === 'check_claim_status') {
+            $claims = [];
+            if (!empty($result['claim']) && is_array($result['claim'])) {
+                $claims[] = $result['claim'];
+            } elseif (!empty($result['claims']) && is_array($result['claims'])) {
+                $claims = $result['claims'];
+            }
+
+            if (!$claims) {
+                return $isMalay ? 'Tiada rekod tuntutan untuk dipaparkan.' : 'There are no claim records to show.';
+            }
+
+            $lines = [];
+            foreach ($claims as $claim) {
+                $id = $claim['voucher_no'] ?? ('CLM-' . ($claim['claim_id'] ?? ''));
+                $merchant = $claim['merchant_name'] ?? 'Merchant not recorded';
+                $amount = number_format((float) ($claim['amount'] ?? 0), 2);
+                $status = $claim['status'] ?? 'Unknown';
+                if ($isMalay) {
+                    $status = match ($status) {
+                        'Pending' => 'Menunggu semakan',
+                        'Pre-Approved' => 'Pra-diluluskan',
+                        'Pending Manager' => 'Menunggu kelulusan pengurus',
+                        'Approved' => 'Diluluskan',
+                        'Rejected' => 'Ditolak',
+                        'Reimbursed' => 'Dibayar balik',
+                        default => $status,
+                    };
+                }
+                $date = $claim['transaction_date'] ?? $claim['date'] ?? null;
+                $claimant = !empty($claim['claimant_name']) ? ' (' . $claim['claimant_name'] . ')' : '';
+                $line = $isMalay
+                    ? "- **{$id}**: RM {$amount} di {$merchant}" . ($date ? " ({$date})" : '') . " — **{$status}**{$claimant}"
+                    : "- **{$id}**: RM {$amount} at {$merchant}" . ($date ? " ({$date})" : '') . " — **{$status}**{$claimant}";
+                if (isset($claim['risk_score'])) {
+                    $line .= ($isMalay ? ' · Risiko ' : ' · Risk ') . (int) $claim['risk_score'];
+                }
+                if (!empty($claim['policy_violation_reason'])) {
+                    $line .= ($isMalay ? ' · Dasar: ' : ' · Policy: ') . $claim['policy_violation_reason'];
+                }
+                $lines[] = $line;
+            }
+
+            $filter = $result['status_filter'] ?? null;
+            $lead = $isMalay
+                ? match ($filter) {
+                    'ready_for_payout' => 'Tuntutan yang diluluskan dan menunggu pembayaran:',
+                    'pending_review' => 'Tuntutan yang menunggu semakan:',
+                    'flagged' => 'Tuntutan yang ditandakan untuk perhatian:',
+                    'recent' => 'Tuntutan terkini:',
+                    default => 'Butiran tuntutan:',
+                }
+                : match ($filter) {
+                    'ready_for_payout' => 'Approved claims awaiting payout:',
+                    'pending_review' => 'Claims awaiting review:',
+                    'flagged' => 'Claims flagged for attention:',
+                    'recent' => 'Recent claims:',
+                    default => 'Claim details:',
+                };
+            return $lead . "\n" . implode("\n", $lines);
+        }
+
+        if ($toolName === 'pre_approve_claim') {
+            $message = "Finance pre-approved **{$voucher}** for {$result['merchant_name']} (RM " . number_format((float) $result['amount'], 2) . "). Status: {$result['new_status']}. Notes: {$result['audit_notes']}";
+            return $isMalay ? "Finance telah meluluskan audit **{$voucher}** untuk {$result['merchant_name']} (RM " . number_format((float) $result['amount'], 2) . "). Status: {$result['new_status']}. Catatan: {$result['audit_notes']}" : $message;
+        }
+
+        if ($toolName === 'final_approve_claim') {
+            $message = "Manager approved **{$voucher}** for {$result['merchant_name']} (RM " . number_format((float) $result['amount'], 2) . "). Status: {$result['new_status']}. Remarks: {$result['approval_remarks']}";
+            return $isMalay ? "Pengurus telah meluluskan **{$voucher}** untuk {$result['merchant_name']} (RM " . number_format((float) $result['amount'], 2) . "). Status: {$result['new_status']}. Catatan: {$result['approval_remarks']}" : $message;
+        }
+
+        if ($toolName === 'submit_claim') {
+            $amount = number_format((float) ($result['amount'] ?? 0), 2);
+            $merchant = $result['merchant_name'] ?? ($isMalay ? 'peniaga yang direkodkan' : 'the recorded merchant');
+            if ($isMalay) {
+                return "Tuntutan **{$voucher}** berjumlah RM {$amount} di {$merchant} telah dihantar. Status: Menunggu audit Finance.";
+            }
+            return "Submitted **{$voucher}** for RM {$amount} at {$merchant}. Status: Pending Finance audit.";
+        }
+
+        return (string) ($result['message'] ?? 'Your claim was submitted.');
+    }
+
     /**
      * Log API errors with enhanced field-level diagnostics for HTTP 400 Bad Request responses.
      */
@@ -582,6 +662,11 @@ class GeminiChatbotService
                                     'type' => 'string',
                                     'description' => 'Optional language code or name (e.g. "en" or "ms"). Defaults to caller language.',
                                 ],
+                                'status_filter' => [
+                                    'type' => 'string',
+                                    'enum' => ['pending_review', 'ready_for_payout', 'flagged', 'recent'],
+                                    'description' => 'Optional queue view for Finance and Managers: pending_review, ready_for_payout (Manager-approved and not paid), flagged, or recent. Staff remain limited to their own claims.',
+                                ],
                             ],
                         ],
                     ],
@@ -680,6 +765,29 @@ class GeminiChatbotService
             $companyFleetSummary = "- No company fleet vehicles currently active.";
         }
 
+        $mileageRateSummary = \App\Models\MileageRate::query()
+            ->orderBy('vehicle_type')
+            ->get()
+            ->map(fn($rate) => '- ' . $rate->vehicle_type . ': RM ' . number_format((float) $rate->rate, 2) . '/km')
+            ->implode("\n");
+        $expensePolicySummary = \App\Models\ExpensePolicy::with('category')
+            ->where('is_active', true)
+            ->get()
+            ->map(function ($policy) {
+                $name = $policy->category->name ?? 'General';
+                $limits = [];
+                if ((float) $policy->max_single_claim_limit > 0) {
+                    $limits[] = 'single claim RM ' . number_format((float) $policy->max_single_claim_limit, 2);
+                }
+                if ((float) $policy->monthly_budget_cap > 0) {
+                    $limits[] = 'monthly cap RM ' . number_format((float) $policy->monthly_budget_cap, 2);
+                }
+                return '- ' . $name . ($limits ? ': ' . implode(', ', $limits) : ': no configured limit');
+            })
+            ->implode("\n");
+        $mileageRateSummary = $mileageRateSummary !== '' ? $mileageRateSummary : '- No mileage rates are configured.';
+        $expensePolicySummary = $expensePolicySummary !== '' ? $expensePolicySummary : '- No active expense policy limits are configured.';
+
         $roleSpecificGuidance = match ($userRole) {
             'manager' => "- Assisting Executive Manager ({$userName}). They have authority to execute `final_approve_claim` and view all claims with `check_claim_status`. Prioritize financial summaries and approval actions.",
             'finance', 'fin' => "- Assisting Finance Officer ({$userName}). They have authority to execute `pre_approve_claim` on pending claims and inspect all records with `check_claim_status`.",
@@ -705,6 +813,14 @@ Registered Vehicles Registry:
 
 - Company Fleet Vehicles (Strictly for Fuel & Fleet Logistics Claims):
 {$companyFleetSummary}
+
+Current Company Policy Snapshot (use these live values; do not guess):
+Expense limits:
+{$expensePolicySummary}
+Mileage rates:
+{$mileageRateSummary}
+Receipt upload accepts JPEG, PNG, WEBP, or PDF files up to 5 MB.
+For a Finance payout-readiness query, call `check_claim_status` with `status_filter=ready_for_payout`; report approved claims as awaiting payout and never imply that payment was made. For audit queues use `pending_review`; for risk or policy flags use `flagged`.
 
 Language Policy (STRICT):
 - DEFAULT SYSTEM LANGUAGE: English. If the user initiates or communicates in English (or clicks an English action chip like "⚡ Action: ..."), you MUST respond 100% in professional English. Use English review templates ("Merchant:", "Date:", "Amount:", "Category:", "Purpose:", "Vehicle Plate:") and English action chips ("⚡ Action: ...").

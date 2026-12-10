@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Claim;
+use App\Services\ChatbotActionService;
 use App\Services\GeminiChatbotService;
 use App\Services\PrivateAttachmentStorage;
 use App\Services\ReceiptOcrService;
@@ -15,11 +16,13 @@ class ChatbotController extends Controller
 {
     protected GeminiChatbotService $geminiService;
     protected ReceiptOcrService $ocrService;
+    protected ChatbotActionService $actionService;
 
-    public function __construct(GeminiChatbotService $geminiService, ReceiptOcrService $ocrService)
+    public function __construct(GeminiChatbotService $geminiService, ReceiptOcrService $ocrService, ChatbotActionService $actionService)
     {
         $this->geminiService = $geminiService;
         $this->ocrService = $ocrService;
+        $this->actionService = $actionService;
     }
 
     /**
@@ -30,6 +33,8 @@ class ChatbotController extends Controller
         $validator = Validator::make($request->all(), [
             'message' => 'nullable|string|max:3000',
             'receipt' => 'nullable|file|mimes:jpeg,png,webp,pdf|max:5120',
+            'approval_confirmation' => 'nullable|in:confirm,cancel',
+            'approval_confirmation_id' => 'required_with:approval_confirmation|nullable|integer|min:1',
         ]);
 
         if ($validator->fails()) {
@@ -42,6 +47,12 @@ class ChatbotController extends Controller
 
         $userMessage = $request->input('message');
         $receiptFile = $request->file('receipt');
+        if ($request->filled('approval_confirmation')) {
+            if ($receiptFile) {
+                return response()->json(['status' => 'error', 'message' => 'Remove the attachment before confirming an approval.'], 422);
+            }
+            return $this->handleApprovalConfirmation($request, (string) $userMessage);
+        }
 
         if (empty($userMessage) && !$receiptFile) {
             return response()->json([
@@ -276,11 +287,86 @@ class ChatbotController extends Controller
      */
     public function resetSession(Request $request): JsonResponse
     {
-        $request->session()->forget(['chatbot_history', 'chatbot_last_receipt', 'chatbot_ui_messages']);
+        $request->session()->forget(['chatbot_history', 'chatbot_last_receipt', 'chatbot_ui_messages', 'chatbot_pending_approval']);
 
         return response()->json([
             'status' => 'success',
             'message' => 'Chatbot conversation history reset successfully.',
+        ]);
+    }
+
+    private function handleApprovalConfirmation(Request $request, string $userMessage): JsonResponse
+    {
+        $decision = (string) $request->input('approval_confirmation');
+        $claimId = (int) $request->input('approval_confirmation_id');
+        $pending = $request->session()->get('chatbot_pending_approval');
+        $user = $request->user();
+        $userId = (int) ($user->user_id ?? $user->id);
+        $isMalay = (bool) preg_match('/\b(sahkan|luluskan|batalkan|jangan|tuntutan|saya)\b/i', $userMessage);
+
+        if (!is_array($pending)
+            || !in_array($pending['tool'] ?? null, ['pre_approve_claim', 'final_approve_claim'], true)
+            || (int) ($pending['claim_id'] ?? 0) !== $claimId
+            || (int) ($pending['user_id'] ?? 0) !== $userId
+            || (now()->timestamp - (int) ($pending['created_at'] ?? 0)) > 300) {
+            $request->session()->forget('chatbot_pending_approval');
+            $reply = $isMalay
+                ? 'Pengesahan ini telah tamat tempoh. Sila minta semakan baharu sebelum meluluskan.'
+                : 'This approval confirmation has expired. Please request a new review before approving.';
+            $status = 'expired';
+            $action = null;
+        } elseif ($decision === 'cancel') {
+            $request->session()->forget('chatbot_pending_approval');
+            $reply = $isMalay ? "Dibatalkan. Tiada perubahan dibuat pada CLM-{$claimId}." : "Cancelled. No changes were made to CLM-{$claimId}.";
+            $status = 'cancelled';
+            $action = null;
+        } else {
+            $result = $this->actionService->executeAction($pending['tool'], $pending['args']);
+            $request->session()->forget('chatbot_pending_approval');
+            $reply = $this->geminiService->formatActionResponse($pending['tool'], $result, $userMessage);
+            $status = $result['status'] ?? 'error';
+            $action = [
+                'tool' => $pending['tool'],
+                'status' => $status,
+                'label' => $status === 'success'
+                    ? (($pending['tool'] === 'pre_approve_claim' ? 'Finance pre-approved ' : 'Manager approved ') . 'CLM-' . $claimId)
+                    : ('Failed: ' . ($result['message'] ?? 'Approval could not be completed.')),
+                'data' => $result,
+            ];
+        }
+
+        $visibleUserMessage = $userMessage !== ''
+            ? $userMessage
+            : (($decision === 'confirm' ? 'Confirm approval for ' : 'Cancel approval for ') . 'CLM-' . $claimId);
+        $now = now()->format('h:i A');
+        $uiMessages = $request->session()->get('chatbot_ui_messages', []);
+        $uiMessages[] = [
+            'id' => (int) (microtime(true) * 1000),
+            'sender' => 'user',
+            'text' => $visibleUserMessage,
+            'timestamp' => $now,
+            'action' => null,
+        ];
+        $uiMessages[] = [
+            'id' => (int) (microtime(true) * 1000) + 1,
+            'sender' => 'bot',
+            'text' => $reply,
+            'timestamp' => $now,
+            'action' => $action,
+            'is_error' => $status === 'error' || $status === 'expired',
+        ];
+        $request->session()->put('chatbot_ui_messages', $uiMessages);
+
+        $history = $request->session()->get('chatbot_history', []);
+        $history[] = ['role' => 'user', 'parts' => [['text' => $visibleUserMessage]]];
+        $history[] = ['role' => 'model', 'parts' => [['text' => $reply]]];
+        $request->session()->put('chatbot_history', $history);
+
+        return response()->json([
+            'status' => 'success',
+            'reply' => $reply,
+            'action_executed' => $action,
+            'confirmation_status' => $status,
         ]);
     }
 }

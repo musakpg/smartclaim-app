@@ -224,7 +224,7 @@
                 <!-- Reset Chat -->
                 <button 
                     type="button" 
-                    @click="resetChat()" 
+                    @click="resetConfirmOpen = true"
                     title="Reset Session"
                     class="p-1.5 rounded-lg text-slate-400 hover:text-slate-700 hover:bg-slate-100 transition-colors focus:outline-none cursor-pointer"
                     aria-label="Reset Conversation"
@@ -252,11 +252,11 @@
         >
             <!-- Message Items Feed -->
             <template x-for="(msg, index) in messages" :key="msg.id || index">
-                <div>
+                <div class="min-w-0">
                     <!-- User Message Bubble (Right Aligned) -->
                     <template x-if="msg.sender === 'user'">
                         <div class="flex flex-col items-end space-y-1">
-                            <div class="max-w-[85%] rounded-2xl rounded-tr-sm {{ $roleBubbleClass }} py-2 px-3 shadow-2xs text-xs sm:text-[13px] leading-normal">
+                            <div class="max-w-[85%] min-w-0 break-words rounded-2xl rounded-tr-sm {{ $roleBubbleClass }} py-2 px-3 shadow-2xs text-xs sm:text-[13px] leading-normal">
                                 <!-- Uploaded Image Thumbnail Preview -->
                                 <template x-if="msg.image_preview">
                                     <div class="mb-1.5 rounded-lg overflow-hidden border border-white/20 bg-black/10">
@@ -275,9 +275,9 @@
                             <div class="w-6 h-6 rounded-lg bg-white text-slate-600 flex items-center justify-center shrink-0 mt-0.5 text-[10px] font-semibold border border-slate-200 shadow-2xs">
                                 <i class="fa-solid fa-headset"></i>
                             </div>
-                            <div class="flex flex-col items-start space-y-1 max-w-[88%]">
+                            <div class="flex min-w-0 max-w-[88%] flex-col items-start space-y-1">
                                 <div 
-                                    class="rounded-2xl rounded-tl-sm py-2.5 px-3 text-xs sm:text-[13px] shadow-2xs border leading-normal w-full"
+                                    class="min-w-0 break-words rounded-2xl rounded-tl-sm py-2.5 px-3 text-xs sm:text-[13px] shadow-2xs border leading-normal w-full"
                                     :class="msg.is_error 
                                         ? 'bg-rose-50 text-rose-800 border-rose-200'
                                         : 'bg-white text-slate-800 border-slate-200/80'"
@@ -444,8 +444,28 @@
                                         </div>
                                     </template>
 
-                                    <!-- Standard Action Pill Tag (for check_claim_status, pre_approve, final_approve) -->
-                                    <template x-if="msg.action && msg.action.tool !== 'submit_claim'">
+                                    <!-- Explicit read-before-write confirmation for approval actions -->
+                                    <template x-if="msg.action && msg.action.status === 'confirmation_required' && ['pre_approve_claim', 'final_approve_claim'].includes(msg.action.tool)">
+                                        <section class="mt-3 w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950" aria-label="Approval confirmation">
+                                            <div class="flex items-start gap-2">
+                                                <i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-700" aria-hidden="true"></i>
+                                                <div class="min-w-0 flex-1 text-[11px] leading-relaxed">
+                                                    <p class="font-semibold" x-text="msg.action.tool === 'pre_approve_claim' ? 'Confirm Finance pre-approval' : 'Confirm Manager approval'"></p>
+                                                    <p class="mt-1 break-words"><span class="font-semibold" x-text="msg.action.data.voucher_no"></span> · <span x-text="msg.action.data.merchant_name"></span> · RM <span x-text="Number(msg.action.data.amount || 0).toFixed(2)"></span></p>
+                                                    <p class="mt-0.5">Status: <span x-text="msg.action.data.current_status"></span> → <span class="font-semibold" x-text="msg.action.data.new_status"></span></p>
+                                                    <p class="mt-1" x-text="msg.action.data.is_policy_violation ? (msg.action.data.policy_violation_reason || 'Policy review required.') : 'No policy violation is recorded.'"></p>
+                                                    <p class="mt-1 break-words">Notes: <span x-text="msg.action.data.notes"></span></p>
+                                                </div>
+                                            </div>
+                                            <div class="mt-3 flex flex-wrap justify-end gap-2">
+                                                <button type="button" @click="sendApprovalConfirmation('cancel', msg.action.data.claim_id)" :disabled="isLoading" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50" aria-label="Cancel approval">Cancel</button>
+                                                <button type="button" @click="sendApprovalConfirmation('confirm', msg.action.data.claim_id)" :disabled="isLoading" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50" aria-label="Confirm approval">Confirm</button>
+                                            </div>
+                                        </section>
+                                    </template>
+
+                                    <!-- Standard Action Pill Tag -->
+                                    <template x-if="msg.action && msg.action.tool !== 'submit_claim' && msg.action.status !== 'confirmation_required'">
                                         <div class="mt-2.5 flex items-center">
                                             <span 
                                                 class="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-md text-[11px] font-medium border"
@@ -587,6 +607,18 @@
             </div>
         </div>
 
+    </div>
+
+    <!-- In-widget history reset confirmation -->
+    <div x-show="resetConfirmOpen" x-cloak class="fixed inset-0 z-[110] flex items-center justify-center bg-slate-950/50 p-4" role="dialog" aria-modal="true" aria-labelledby="chat-reset-title" @keydown.escape.window="resetConfirmOpen = false">
+        <div class="w-full max-w-sm rounded-2xl border border-slate-200 bg-white p-4 shadow-2xl" @click.away="resetConfirmOpen = false">
+            <h2 id="chat-reset-title" class="text-sm font-bold text-slate-900">Clear conversation?</h2>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-600">This clears the chat history and any receipt attached to this session.</p>
+            <div class="mt-4 flex justify-end gap-2">
+                <button type="button" @click="resetConfirmOpen = false" class="rounded-lg border border-slate-300 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50">Keep chat</button>
+                <button type="button" @click="resetChat()" class="rounded-lg bg-rose-700 px-3 py-2 text-xs font-semibold text-white hover:bg-rose-800">Clear history</button>
+            </div>
+        </div>
     </div>
 
     <!-- Modal Overlay -->
@@ -838,6 +870,7 @@ function chatbotWidget(config) {
         originAutocomplete: null,
         destAutocomplete: null,
         editModalOpen: false,
+        resetConfirmOpen: false,
         draftClaim: {
             is_mileage: false,
             origin: '',
@@ -1019,11 +1052,18 @@ function chatbotWidget(config) {
             this.sendMessage();
         },
 
-        async sendMessage() {
+        sendApprovalConfirmation(decision, claimId) {
+            this.userInput = decision === 'confirm'
+                ? `Confirm approval for CLM-${claimId}`
+                : `Cancel approval for CLM-${claimId}`;
+            this.sendMessage(decision, claimId);
+        },
+
+        async sendMessage(approvalConfirmation = null, approvalConfirmationId = null) {
             const text = this.userInput.trim();
             const file = this.selectedFile;
 
-            if (!text && !file) return;
+            if (!text && !file && !approvalConfirmation) return;
             if (this.isLoading) return;
 
             const previewSnapshot = this.imagePreview;
@@ -1051,6 +1091,10 @@ function chatbotWidget(config) {
             const formData = new FormData();
             if (text) formData.append('message', text);
             if (file) formData.append('receipt', file);
+            if (approvalConfirmation) {
+                formData.append('approval_confirmation', approvalConfirmation);
+                formData.append('approval_confirmation_id', String(approvalConfirmationId));
+            }
 
             try {
                 const response = await fetch(this.messageUrl, {
@@ -1105,22 +1149,20 @@ function chatbotWidget(config) {
         },
 
         async resetChat() {
-            if (!confirm('Clear chatbot history and reset the session?')) {
-                return;
-            }
-
             try {
-                await fetch(this.resetUrl, {
+                const response = await fetch(this.resetUrl, {
                     method: 'POST',
                     headers: {
                         'X-CSRF-TOKEN': this.csrfToken,
                         'Accept': 'application/json'
                     }
                 });
+                if (!response.ok) return;
             } catch (e) {
-                // Ignore failure on reset
+                return;
             }
 
+            this.resetConfirmOpen = false;
             sessionStorage.removeItem('smartclaim_chatbot_open');
             sessionStorage.removeItem('smartclaim_chatbot_unread');
             this.setupInitialGreeting();

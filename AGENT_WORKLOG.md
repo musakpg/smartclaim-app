@@ -10,6 +10,31 @@
 - Reason: Correct Manager claim detail attachment previews.
 - Change: Receipt image sizing and mileage card natural-height/full-width styling; retained zoom interaction.
 
+- Timestamp: 2026-12-11T05:11:00+08:00
+- File: app/Services/GeminiChatbotService.php
+- Reason: Remove generic or model-invented follow-up text after chatbot actions and improve role-specific policy and queue responses.
+- Change: Format claim, submission, and approval results from trusted action data; add live policy/rate context and explicit queue filters for review, payout-ready, flagged, and recent claims.
+
+- Timestamp: 2026-12-11T05:11:00+08:00
+- File: app/Services/ChatbotActionService.php
+- Reason: Make approval actions reviewable before changing claim state and return payout-ready records for Finance queries.
+- Change: Added role-checked, read-only approval previews and explicit queue filtering; action execution still rechecks role, conflict-of-interest, and current status.
+
+- Timestamp: 2026-12-11T05:11:00+08:00
+- File: app/Http/Controllers/ChatbotController.php
+- Reason: Bind approval confirmation to the authenticated session, claim ID, and a short expiry, and clear it on reset.
+- Change: Added confirm/cancel handling that only executes the server-stored pending approval after the user confirms; reset removes pending approvals.
+
+- Timestamp: 2026-12-11T05:11:00+08:00
+- File: resources/views/components/chatbot-widget.blade.php
+- Reason: Improve narrow-width wrapping and give users a clear in-widget approval and history-reset flow.
+- Change: Added message wrapping, a readable approval summary with Confirm/Cancel controls, and an accessible reset confirmation dialog that reports server failures without clearing the UI.
+
+- Timestamp: 2026-12-11T05:11:00+08:00
+- File: tests/Feature/ChatbotEndpointTest.php
+- Reason: Cover language-aware structured responses, approval previews/confirmation, and Finance payout queue filtering.
+- Change: Added tests for read-only approval preview, role gating, cancel versus confirm behavior, structured English/BM claim summaries, and Approved-only payout queue results.
+
 - Timestamp: 2026-12-11T00:00:00+08:00
 - File: resources/views/claims/history.blade.php
 - Reason: Keep all claim attachments at natural aspect ratio and prevent the preview from stretching to the audit column height.

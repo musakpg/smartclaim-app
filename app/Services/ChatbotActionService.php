@@ -42,6 +42,71 @@ class ChatbotActionService
     }
 
     /**
+     * Validate an approval request and return a read-only preview for explicit confirmation.
+     */
+    public function previewApprovalAction(string $name, array $args): array
+    {
+        $user = Auth::user();
+        if (!$user) {
+            return ['status' => 'error', 'message' => 'Unauthenticated session. Please log in to proceed.'];
+        }
+
+        $role = strtolower(trim($user->role ?? ''));
+        if ($name === 'pre_approve_claim' && !in_array($role, ['finance', 'fin'], true)) {
+            return ['status' => 'forbidden', 'message' => 'Access Denied: Only Finance officers are authorized to pre-approve claims.'];
+        }
+        if ($name === 'final_approve_claim' && $role !== 'manager') {
+            return ['status' => 'forbidden', 'message' => 'Access Denied: Only Managers are authorized to grant final executive claim approval.'];
+        }
+        if (!in_array($name, ['pre_approve_claim', 'final_approve_claim'], true)) {
+            return ['status' => 'error', 'message' => 'This action does not require an approval preview.'];
+        }
+
+        $rawClaimId = $args['claim_id'] ?? null;
+        if (empty($rawClaimId) || !preg_match('/(\d+)/', (string) $rawClaimId, $matches)) {
+            return ['status' => 'error', 'message' => 'A valid numeric claim ID is required for approval.'];
+        }
+
+        $claim = Claim::with('user')->find((int) $matches[1]);
+        if (!$claim) {
+            return ['status' => 'not_found', 'message' => 'The requested claim was not found.'];
+        }
+
+        $currentUserId = (int) ($user->user_id ?? $user->id);
+        if ((int) $claim->user_id === $currentUserId) {
+            return ['status' => 'forbidden', 'message' => 'Conflict of Interest: You cannot approve your own claim.'];
+        }
+        if ($name === 'pre_approve_claim' && $claim->status !== 'Pending') {
+            return ['status' => 'invalid_state', 'message' => "CLM-{$claim->claim_id} is {$claim->status}; Finance pre-approval is only available while it is Pending."];
+        }
+        if ($name === 'final_approve_claim' && in_array($claim->status, ['Approved', 'Reimbursed', 'Rejected'], true)) {
+            return ['status' => 'invalid_state', 'message' => "CLM-{$claim->claim_id} is already {$claim->status} and cannot be approved again."];
+        }
+
+        $notesKey = $name === 'pre_approve_claim' ? 'audit_notes' : 'approval_remarks';
+        $defaultNotes = $name === 'pre_approve_claim' ? 'Reviewed via SmartClaim Assistant' : 'Approved via SmartClaim Assistant';
+        $notes = trim((string) ($args[$notesKey] ?? '')) ?: $defaultNotes;
+        $args[$notesKey] = $notes;
+
+        return [
+            'status' => 'confirmation_required',
+            'action' => $name,
+            'claim_id' => $claim->claim_id,
+            'voucher_no' => "CLM-{$claim->claim_id}",
+            'claimant_name' => $claim->user->name ?? 'Staff User',
+            'merchant_name' => $claim->merchant_name,
+            'amount' => (float) $claim->amount,
+            'current_status' => $claim->status,
+            'new_status' => $name === 'pre_approve_claim' ? 'Pre-Approved' : 'Approved',
+            'risk_score' => $claim->risk_score,
+            'is_policy_violation' => (bool) $claim->is_policy_violation,
+            'policy_violation_reason' => $claim->policy_violation_reason,
+            'notes' => $notes,
+            'args' => $args,
+        ];
+    }
+
+    /**
      * Submit an expense claim voucher on behalf of the authenticated staff member.
      */
     protected function submitClaim(array $args, ?array $sessionReceipt, User $user): array
@@ -411,8 +476,19 @@ class ChatbotActionService
                 ];
             }
 
-            $claims = Claim::where('user_id', $userId)
-                ->orderBy('created_at', 'desc')
+            $statusFilter = $args['status_filter'] ?? 'recent';
+            $claimsQuery = Claim::where('user_id', $userId);
+            if ($statusFilter === 'ready_for_payout') {
+                $claimsQuery->where('status', 'Approved');
+            } elseif ($statusFilter === 'pending_review') {
+                $claimsQuery->whereIn('status', ['Pending', 'Pre-Approved', 'Pending Manager']);
+            } elseif ($statusFilter === 'flagged') {
+                $claimsQuery->where(function ($query) {
+                    $query->where('risk_score', '>=', 50)->orWhere('is_policy_violation', true);
+                });
+            }
+
+            $claims = $claimsQuery->orderBy('created_at', 'desc')
                 ->limit(5)
                 ->get()
                 ->map(fn($c) => [
@@ -436,6 +512,7 @@ class ChatbotActionService
             return [
                 'status' => 'success',
                 'action' => 'check_claim_status',
+                'status_filter' => $statusFilter,
                 'total_found' => count($claims),
                 'claims' => $claims,
                 'message' => $msg,
@@ -473,10 +550,24 @@ class ChatbotActionService
             ];
         }
 
-        // If no claim_id specified, list pending claims requiring review
-        $pendingClaims = Claim::with('user')
-            ->whereIn('status', ['Pending', 'Pre-Approved', 'Pending Manager'])
-            ->orderBy('created_at', 'desc')
+        // Keep role-specific queue queries explicit so Finance's payout view does not
+        // accidentally return the generic pending-review list.
+        $statusFilter = $args['status_filter'] ?? 'pending_review';
+        $claimsQuery = Claim::with('user');
+        if ($statusFilter === 'ready_for_payout') {
+            $claimsQuery->where('status', 'Approved');
+        } elseif ($statusFilter === 'flagged') {
+            $claimsQuery->where(function ($query) {
+                $query->where('risk_score', '>=', 50)->orWhere('is_policy_violation', true);
+            });
+        } elseif ($statusFilter === 'recent') {
+            // No status restriction.
+        } else {
+            $statusFilter = 'pending_review';
+            $claimsQuery->whereIn('status', ['Pending', 'Pre-Approved', 'Pending Manager']);
+        }
+
+        $pendingClaims = $claimsQuery->orderBy('created_at', 'desc')
             ->limit(5)
             ->get()
             ->map(fn($c) => [
@@ -494,9 +585,10 @@ class ChatbotActionService
         return [
             'status' => 'success',
             'action' => 'check_claim_status',
+            'status_filter' => $statusFilter,
             'total_found' => count($pendingClaims),
             'claims' => $pendingClaims,
-            'message' => "Retrieved " . count($pendingClaims) . " recent claims awaiting review or action.",
+            'message' => "Retrieved " . count($pendingClaims) . ' ' . str_replace('_', ' ', $statusFilter) . ' claim(s).',
         ];
     }
 

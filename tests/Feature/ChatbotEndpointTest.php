@@ -995,4 +995,136 @@ class ChatbotEndpointTest extends TestCase
         $this->assertNotNull($claim);
         $this->assertEquals('2026-10-25', \Carbon\Carbon::parse($claim->transaction_date)->format('Y-m-d'));
     }
+
+    public function test_structured_chatbot_action_responses_include_claim_details_and_mirror_language(): void
+    {
+        $service = app(GeminiChatbotService::class);
+        $data = [
+            'status' => 'success',
+            'status_filter' => 'ready_for_payout',
+            'claims' => [[
+                'claim_id' => 42,
+                'voucher_no' => 'CLM-42',
+                'merchant_name' => 'Office Mart',
+                'amount' => 81.25,
+                'status' => 'Approved',
+                'date' => '2026-06-11',
+                'claimant_name' => 'Aina Rahman',
+            ]],
+        ];
+
+        $english = $service->formatActionResponse('check_claim_status', $data, 'List approved claims awaiting payout.');
+        $malay = $service->formatActionResponse('check_claim_status', $data, 'Senaraikan tuntutan yang diluluskan untuk pembayaran.');
+
+        $this->assertStringContainsString('Approved claims awaiting payout:', $english);
+        $this->assertStringContainsString('CLM-42', $english);
+        $this->assertStringContainsString('RM 81.25 at Office Mart', $english);
+        $this->assertStringContainsString('Aina Rahman', $english);
+        $this->assertStringContainsString('Tuntutan yang diluluskan dan menunggu pembayaran:', $malay);
+        $this->assertStringContainsString('RM 81.25 di Office Mart', $malay);
+        $this->assertStringContainsString('Diluluskan', $malay);
+    }
+
+    public function test_approval_preview_is_role_scoped_and_does_not_change_claim_status(): void
+    {
+        $staff = User::factory()->create(['role' => 'Staff']);
+        $manager = User::factory()->create(['role' => 'Manager']);
+        $claim = \App\Models\Claim::create([
+            'user_id' => $staff->user_id,
+            'claim_type' => 'Receipt',
+            'title' => 'Office supplies',
+            'merchant_name' => 'Office Mart',
+            'amount' => 81.25,
+            'status' => 'Pre-Approved',
+            'risk_score' => 20,
+            'is_policy_violation' => false,
+        ]);
+
+        $service = app(ChatbotActionService::class);
+        $this->actingAs($manager);
+        $preview = $service->previewApprovalAction('final_approve_claim', ['claim_id' => 'CLM-' . $claim->claim_id]);
+        $this->assertSame('confirmation_required', $preview['status']);
+        $this->assertSame('CLM-' . $claim->claim_id, $preview['voucher_no']);
+        $this->assertSame('Pre-Approved', $preview['current_status']);
+        $this->assertSame('Approved', $preview['new_status']);
+        $this->assertSame('Pre-Approved', $claim->fresh()->status);
+
+        $this->actingAs($staff);
+        $denied = $service->previewApprovalAction('final_approve_claim', ['claim_id' => $claim->claim_id]);
+        $this->assertSame('forbidden', $denied['status']);
+        $this->assertSame('Pre-Approved', $claim->fresh()->status);
+    }
+
+    public function test_approval_confirmation_cancel_does_not_mutate_and_confirm_applies_once(): void
+    {
+        $staff = User::factory()->create(['role' => 'Staff']);
+        $manager = User::factory()->create(['role' => 'Manager']);
+        $claim = \App\Models\Claim::create([
+            'user_id' => $staff->user_id,
+            'claim_type' => 'Receipt',
+            'title' => 'Office supplies',
+            'merchant_name' => 'Office Mart',
+            'amount' => 81.25,
+            'status' => 'Pre-Approved',
+            'risk_score' => 20,
+            'is_policy_violation' => false,
+        ]);
+        $pending = [
+            'tool' => 'final_approve_claim',
+            'args' => ['claim_id' => $claim->claim_id, 'approval_remarks' => 'Checked by manager'],
+            'claim_id' => $claim->claim_id,
+            'user_id' => $manager->user_id,
+            'created_at' => now()->timestamp,
+        ];
+
+        $cancelled = $this->actingAs($manager)->withSession(['chatbot_pending_approval' => $pending])->postJson(route('chatbot.message'), [
+            'message' => 'Cancel approval for CLM-' . $claim->claim_id,
+            'approval_confirmation' => 'cancel',
+            'approval_confirmation_id' => $claim->claim_id,
+        ]);
+        $cancelled->assertOk()->assertJsonPath('confirmation_status', 'cancelled');
+        $this->assertSame('Pre-Approved', $claim->fresh()->status);
+
+        $confirmed = $this->actingAs($manager)->withSession(['chatbot_pending_approval' => $pending])->postJson(route('chatbot.message'), [
+            'message' => 'Confirm approval for CLM-' . $claim->claim_id,
+            'approval_confirmation' => 'confirm',
+            'approval_confirmation_id' => $claim->claim_id,
+        ]);
+        $confirmed->assertOk()->assertJsonPath('confirmation_status', 'success');
+        $confirmed->assertJsonPath('action_executed.tool', 'final_approve_claim');
+        $confirmed->assertJsonPath('action_executed.status', 'success');
+        $this->assertSame('Approved', $claim->fresh()->status);
+    }
+
+    public function test_finance_payout_filter_returns_approved_claims_not_pending_review(): void
+    {
+        $staff = User::factory()->create(['role' => 'Staff']);
+        $finance = User::factory()->create(['role' => 'Finance']);
+        $approved = \App\Models\Claim::create([
+            'user_id' => $staff->user_id,
+            'claim_type' => 'Receipt',
+            'title' => 'Approved stationery',
+            'merchant_name' => 'Office Mart',
+            'amount' => 81.25,
+            'status' => 'Approved',
+            'risk_score' => 10,
+        ]);
+        \App\Models\Claim::create([
+            'user_id' => $staff->user_id,
+            'claim_type' => 'Receipt',
+            'title' => 'Pending stationery',
+            'merchant_name' => 'Paper Shop',
+            'amount' => 21.00,
+            'status' => 'Pending',
+            'risk_score' => 10,
+        ]);
+
+        $this->actingAs($finance);
+        $result = app(ChatbotActionService::class)->executeAction('check_claim_status', ['status_filter' => 'ready_for_payout']);
+
+        $this->assertSame('success', $result['status']);
+        $this->assertSame('ready_for_payout', $result['status_filter']);
+        $this->assertSame(1, $result['total_found']);
+        $this->assertSame($approved->claim_id, $result['claims'][0]['claim_id']);
+    }
 }
