@@ -458,8 +458,7 @@
                 </div>
             </div>
 
-            <div class="w-full md:w-[380px] lg:w-[420px] bg-slate-50 rounded-2xl border border-slate-100 flex flex-col p-2 shrink-0 self-start"
-                :class="activeClaim.claim_type === 'Mileage' ? 'h-auto max-h-none' : 'max-h-[40vh] md:max-h-full'"
+            <div class="w-full md:w-[380px] lg:w-[420px] bg-slate-50 rounded-2xl border border-slate-100 flex flex-col items-start h-auto p-3 shrink-0 self-start"
                 x-show="getReceiptUrl(activeClaim)">
                 <span class="text-[9px] font-bold uppercase text-slate-400 tracking-wider px-2 mb-1.5">
                     <i class="fa-solid fa-image mr-1"></i>
@@ -467,14 +466,12 @@
                         x-text="activeClaim.claim_type === 'Mileage' ? 'Attached Proof of Travel Asset' : 'Attached Audit Receipt Resource'"></span>
                 </span>
                 <div
-                    class="bg-slate-900/5 rounded-xl overflow-hidden relative flex"
-                    :class="activeClaim.claim_type === 'Mileage' ? 'h-auto min-h-0 flex-none items-start' : 'flex-1 min-h-[220px] md:min-h-0 items-center justify-center'">
+                    class="bg-slate-900/5 rounded-xl overflow-hidden relative flex items-start h-auto w-full p-2.5">
                     <template x-if="getReceiptUrl(activeClaim) && !imageFailed">
                         <img :src="getReceiptUrl(activeClaim)"
                             x-on:error="imageFailed = true"
                             @click="modalPreviewSrc = getReceiptUrl(activeClaim); isHistoryModalOpen = true"
-                            class="object-contain shadow-xs cursor-zoom-in"
-                            :class="activeClaim.claim_type === 'Mileage' ? 'w-full h-auto rounded-xl border border-slate-200 shadow-sm' : 'w-full h-full max-h-[520px] rounded-lg'">
+                            class="w-full h-auto block object-contain rounded-lg cursor-zoom-in">
                     </template>
 
                     <template x-if="getReceiptUrl(activeClaim) && !imageFailed">

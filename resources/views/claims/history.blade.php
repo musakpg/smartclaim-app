@@ -461,22 +461,21 @@
 
                 <!-- Panel Paparan Imej Resit -->
                 <div class="lg:col-span-5">
-                    <div class="bg-slate-50 rounded-2xl border border-slate-100 flex flex-col p-3" :class="activeClaim.claim_type === 'Mileage' ? 'h-auto self-start' : 'h-full min-h-[300px]'">
+                    <div class="bg-slate-50 rounded-2xl border border-slate-100 flex flex-col items-start h-auto self-start p-3">
                         <span class="text-[9px] font-bold uppercase text-slate-400 tracking-wider px-1 mb-2">
                             <i class="fa-solid fa-image mr-1"></i> IMBASAN RESIT FIZIKAL
                         </span>
-                        <div class="bg-slate-900/5 rounded-xl overflow-hidden relative group flex" :class="activeClaim.claim_type === 'Mileage' ? 'h-auto min-h-0 items-start' : 'flex-1 min-h-[220px] items-center justify-center'">
+                        <div class="bg-slate-900/5 rounded-xl overflow-hidden relative group flex items-start h-auto w-full p-2.5">
                             <div x-show="!getReceiptUrl(activeClaim) || imageFailed" class="flex flex-col items-center justify-center text-slate-400 p-6 text-center">
                                 <i class="fa-solid fa-receipt text-4xl mb-3 opacity-30"></i>
                                 <span class="text-xs font-bold uppercase tracking-wider block mb-1">No Physical Receipt Available</span>
                                 <span class="text-[10px] text-slate-400">Preview asset not found or not required</span>
                             </div>
-                            <div x-show="getReceiptUrl(activeClaim) && !imageFailed" class="w-full h-full relative flex items-center justify-center group p-2">
+                            <div x-show="getReceiptUrl(activeClaim) && !imageFailed" class="w-full relative group">
                                 <img :src="getReceiptUrl(activeClaim)"
                                     x-on:error="imageFailed = true"
                                     @click="modalPreviewSrc = getReceiptUrl(activeClaim); isHistoryModalOpen = true"
-                                    class="object-contain shadow-xs cursor-zoom-in"
-                                    :class="activeClaim.claim_type === 'Mileage' ? 'w-full h-auto rounded-xl border border-slate-200 shadow-sm' : 'w-full h-full max-h-[520px] rounded-lg'">
+                                    class="w-full h-auto block object-contain rounded-lg cursor-zoom-in">
                                 <button type="button"
                                     @click="modalPreviewSrc = getReceiptUrl(activeClaim); isHistoryModalOpen = true"
                                     class="absolute inset-0 bg-slate-900/40 opacity-0 group-hover:opacity-100 flex items-center justify-center transition-all duration-200 text-white font-bold text-xs gap-1.5 backdrop-blur-xs cursor-zoom-in">
