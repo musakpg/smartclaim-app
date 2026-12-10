@@ -97,3 +97,28 @@
 - File: `tests/Feature/PwaAssetsTest.php`
   - Reason: Guard the install metadata, MIME type, required icon dimensions, login link, and service-worker cache boundaries.
   - Change: Added feature coverage for the public manifest and shell-cache safety.
+# 2026-12-11 06:39 +08:00
+- File: `public/sw.js`
+  - Reason: Android Chrome's install sheet could stall while the service worker waited on shell asset network fetches during install.
+  - Change: Removed network pre-caching from the install event; the worker now activates promptly and keeps network-first navigation plus runtime shell caching and private/API exclusions.
+- File: `app/Services/ChatbotActionService.php`
+  - Reason: Monthly budget answers lacked actual MTD usage and claim status results omitted recorded audit context.
+  - Change: Added role-scoped MTD budget aggregation against active category policies and included policy/fraud flags in status results.
+- File: `app/Services/GeminiChatbotService.php`
+  - Reason: Budget requests needed live figures, compound status/rate prompts lost one answer, and approval pronouns could infer a claim.
+  - Change: Added budget tool/formatter guidance, mileage-rate append for compound lookups, flag-reason rendering, ambiguous approval clarification, BM approval rendering, and matching action label.
+- File: `app/Http/Controllers/ChatbotController.php`
+  - Reason: Approval confirmation language needed to remain consistent with the preview language.
+  - Change: Carried the pending preview language through confirmation and formatted the confirmation outcome in that language.
+- File: `resources/views/components/chatbot-widget.blade.php`
+  - Reason: BM-speaking users needed approval preview cards and explicit action buttons in BM.
+  - Change: Added localized BM confirmation card while preserving the existing English card and explicit confirm/cancel controls.
+- File: `tests/Feature/ChatbotEndpointTest.php`
+  - Reason: Cover the reported budget, query-composition, ambiguity, and localization regressions.
+  - Change: Added tests for personal/company MTD calculations, compound flagged claim plus mileage-rate output, ambiguous approval clarification, and BM preview wording.
+- File: `tests/Feature/PwaAssetsTest.php`
+  - Reason: Guard Android install icon variants and prevent network-blocking service-worker install logic from returning.
+  - Change: Validate all four declared icon variants as compact readable PNGs and assert the install handler skips waiting without network fetches.
+- File: `AGENT_WORKLOG.md`
+  - Reason: Record the accountability trail for every file changed in this fix.
+  - Change: Added timestamped reasons and change summaries for the PWA, chatbot, and regression-test updates.

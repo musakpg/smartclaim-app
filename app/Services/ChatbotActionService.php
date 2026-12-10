@@ -6,6 +6,7 @@ use App\Models\AiFeedback;
 use App\Models\AuditLog;
 use App\Models\Category;
 use App\Models\Claim;
+use App\Models\ExpensePolicy;
 use App\Models\User;
 use App\Models\Vehicle;
 use Carbon\Carbon;
@@ -32,6 +33,7 @@ class ChatbotActionService
         return match ($name) {
             'submit_claim' => $this->submitClaim($args, $sessionReceipt, $user),
             'check_claim_status' => $this->checkClaimStatus($args, $user),
+            'check_monthly_budget' => $this->checkMonthlyBudget($user),
             'pre_approve_claim' => $this->preApproveClaim($args, $user),
             'final_approve_claim' => $this->finalApproveClaim($args, $user),
             default => [
@@ -469,6 +471,10 @@ class ChatbotActionService
                         'amount' => (float) $claim->amount,
                         'status' => $claim->status,
                         'category' => $claim->predicted_category,
+                        'is_policy_violation' => (bool) $claim->is_policy_violation,
+                        'policy_violation_reason' => $claim->policy_violation_reason,
+                        'risk_score' => $claim->risk_score,
+                        'fraud_flags' => $claim->fraud_flags ?? [],
                         'transaction_date' => $claim->transaction_date ? $claim->transaction_date->format('Y-m-d') : null,
                         'created_at' => $claim->created_at ? $claim->created_at->format('Y-m-d H:i') : null,
                         'remarks' => $claim->remarks ?? $claim->revision_reason ?? $claim->rejection_reason,
@@ -499,6 +505,10 @@ class ChatbotActionService
                     'status' => $c->status,
                     'category' => $c->predicted_category,
                     'date' => $c->transaction_date ? $c->transaction_date->format('Y-m-d') : null,
+                    'is_policy_violation' => (bool) $c->is_policy_violation,
+                    'policy_violation_reason' => $c->policy_violation_reason,
+                    'risk_score' => $c->risk_score,
+                    'fraud_flags' => $c->fraud_flags ?? [],
                 ])
                 ->toArray();
 
@@ -542,6 +552,7 @@ class ChatbotActionService
                     'category' => $claim->predicted_category,
                     'is_policy_violation' => (bool) $claim->is_policy_violation,
                     'policy_violation_reason' => $claim->policy_violation_reason,
+                    'fraud_flags' => $claim->fraud_flags ?? [],
                     'risk_score' => $claim->risk_score,
                     'transaction_date' => $claim->transaction_date ? $claim->transaction_date->format('Y-m-d') : null,
                     'created_at' => $claim->created_at ? $claim->created_at->format('Y-m-d H:i') : null,
@@ -579,6 +590,9 @@ class ChatbotActionService
                 'status' => $c->status,
                 'category' => $c->predicted_category,
                 'risk_score' => $c->risk_score,
+                'is_policy_violation' => (bool) $c->is_policy_violation,
+                'policy_violation_reason' => $c->policy_violation_reason,
+                'fraud_flags' => $c->fraud_flags ?? [],
             ])
             ->toArray();
 
@@ -589,6 +603,69 @@ class ChatbotActionService
             'total_found' => count($pendingClaims),
             'claims' => $pendingClaims,
             'message' => "Retrieved " . count($pendingClaims) . ' ' . str_replace('_', ' ', $statusFilter) . ' claim(s).',
+        ];
+    }
+
+    /** Return live month-to-date spend against configured category budget caps. */
+    protected function checkMonthlyBudget(User $user): array
+    {
+        $role = strtolower(trim($user->role ?? 'staff'));
+        $isStaff = !in_array($role, ['finance', 'fin', 'manager', 'admin'], true);
+        $staffCount = $isStaff
+            ? 1
+            : User::whereIn('role', ['Staff', 'staff'])->where('is_active', true)->count();
+        $start = now()->startOfMonth()->toDateString();
+        $end = now()->toDateString();
+        $policies = ExpensePolicy::with('category')
+            ->where('is_active', true)
+            ->orderBy('category_id')
+            ->get();
+
+        $budgets = $policies->map(function (ExpensePolicy $policy) use ($user, $isStaff, $staffCount, $start, $end) {
+            $categoryName = $policy->category->name ?? 'General';
+            $claims = Claim::query()
+                ->whereBetween('transaction_date', [$start, $end])
+                ->where('status', '!=', 'Rejected')
+                ->where(function ($query) use ($categoryName, $policy) {
+                    $query->where('predicted_category', $categoryName);
+                    if ($policy->category_id) {
+                        $query->orWhere('category_id', $policy->category_id);
+                    }
+                });
+
+            if ($isStaff) {
+                $claims->where('user_id', (int) ($user->user_id ?? $user->id));
+            }
+
+            $spent = (float) (clone $claims)->sum('amount');
+            $claimCount = (int) (clone $claims)->count();
+            $perStaffLimit = (float) $policy->monthly_budget_cap;
+            $limit = $isStaff ? $perStaffLimit : $perStaffLimit * $staffCount;
+
+            return [
+                'category' => $categoryName,
+                'monthly_limit_per_staff' => $perStaffLimit,
+                'monthly_limit' => $limit,
+                'spent' => $spent,
+                'remaining' => max(0, $limit - $spent),
+                'over_by' => max(0, $spent - $limit),
+                'utilization_percent' => $limit > 0 ? round(($spent / $limit) * 100, 1) : null,
+                'claim_count' => $claimCount,
+            ];
+        })->values()->all();
+
+        return [
+            'status' => 'success',
+            'action' => 'check_monthly_budget',
+            'scope' => $isStaff ? 'personal' : 'company',
+            'staff_count' => $isStaff ? null : $staffCount,
+            'month' => now()->format('F Y'),
+            'period_start' => $start,
+            'period_end' => $end,
+            'budgets' => $budgets,
+            'message' => $budgets
+                ? 'Retrieved month-to-date spending and remaining budget by category.'
+                : 'No active monthly budget policies are configured.',
         ];
     }
 

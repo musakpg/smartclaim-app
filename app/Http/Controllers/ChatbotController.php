@@ -302,7 +302,9 @@ class ChatbotController extends Controller
         $pending = $request->session()->get('chatbot_pending_approval');
         $user = $request->user();
         $userId = (int) ($user->user_id ?? $user->id);
-        $isMalay = (bool) preg_match('/\b(sahkan|luluskan|batalkan|jangan|tuntutan|saya)\b/i', $userMessage);
+        $isMalay = isset($pending['language'])
+            ? $pending['language'] === 'ms'
+            : (bool) preg_match('/\b(sahkan|luluskan|batalkan|jangan|tuntutan|saya|batal|tu|aku)\b/i', $userMessage);
 
         if (!is_array($pending)
             || !in_array($pending['tool'] ?? null, ['pre_approve_claim', 'final_approve_claim'], true)
@@ -323,7 +325,8 @@ class ChatbotController extends Controller
         } else {
             $result = $this->actionService->executeAction($pending['tool'], $pending['args']);
             $request->session()->forget('chatbot_pending_approval');
-            $reply = $this->geminiService->formatActionResponse($pending['tool'], $result, $userMessage);
+            $languagePrompt = $isMalay ? 'Sahkan CLM-' . $claimId : $userMessage;
+            $reply = $this->geminiService->formatActionResponse($pending['tool'], $result, $languagePrompt);
             $status = $result['status'] ?? 'error';
             $action = [
                 'tool' => $pending['tool'],

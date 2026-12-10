@@ -4,6 +4,10 @@ namespace Tests\Feature;
 
 use App\Models\User;
 use App\Models\Vehicle;
+use App\Models\Category;
+use App\Models\Claim;
+use App\Models\ExpensePolicy;
+use App\Models\MileageRate;
 use App\Services\ChatbotActionService;
 use App\Services\GeminiChatbotService;
 use Exception;
@@ -1023,6 +1027,149 @@ class ChatbotEndpointTest extends TestCase
         $this->assertStringContainsString('Tuntutan yang diluluskan dan menunggu pembayaran:', $malay);
         $this->assertStringContainsString('RM 81.25 di Office Mart', $malay);
         $this->assertStringContainsString('Diluluskan', $malay);
+    }
+
+    public function test_monthly_budget_tool_reports_personal_mtd_spend_and_remaining_balance_in_malay(): void
+    {
+        $staff = User::factory()->create(['role' => 'Staff']);
+        $otherStaff = User::factory()->create(['role' => 'Staff']);
+        $category = Category::create(['name' => 'Travel', 'code' => 'TRAVEL', 'is_active' => true]);
+        ExpensePolicy::create([
+            'category_id' => $category->id,
+            'monthly_budget_cap' => 500,
+            'max_single_claim_limit' => 200,
+            'is_active' => true,
+        ]);
+
+        $makeClaim = function (User $owner, string $status, string $date, float $amount) use ($category): Claim {
+            return Claim::create([
+                'user_id' => $owner->user_id,
+                'claim_type' => 'Receipt',
+                'title' => 'Travel expense',
+                'merchant_name' => 'Transit',
+                'amount' => $amount,
+                'status' => $status,
+                'transaction_date' => $date,
+                'predicted_category' => 'Travel',
+                'category_id' => $category->id,
+            ]);
+        };
+
+        $makeClaim($staff, 'Pending', now()->startOfMonth()->toDateString(), 120.50);
+        $makeClaim($staff, 'Rejected', now()->toDateString(), 80.00);
+        $makeClaim($staff, 'Approved', now()->subMonth()->toDateString(), 90.00);
+        $makeClaim($otherStaff, 'Approved', now()->toDateString(), 300.00);
+
+        $this->actingAs($staff);
+        $result = app(ChatbotActionService::class)->executeAction('check_monthly_budget', []);
+
+        $this->assertSame('personal', $result['scope']);
+        $this->assertSame(120.5, $result['budgets'][0]['spent']);
+        $this->assertSame(379.5, $result['budgets'][0]['remaining']);
+        $reply = app(GeminiChatbotService::class)->formatActionResponse('check_monthly_budget', $result, 'Berapa baki bajet bulanan aku lagi?');
+        $this->assertStringContainsString('RM 120.50 dibelanjakan daripada RM 500.00', $reply);
+        $this->assertStringContainsString('RM 379.50 baki', $reply);
+        $this->assertStringContainsString('ditetapkan semula', $reply);
+        $this->assertStringNotContainsString('dikyset semula', $reply);
+
+        $liveBudgetReply = app(GeminiChatbotService::class)->chat([], 'Berapa baki bajet bulanan aku lagi?');
+        $this->assertSame('check_monthly_budget', $liveBudgetReply['action_executed']['tool']);
+        $this->assertStringContainsString('RM 379.50 baki', $liveBudgetReply['reply']);
+    }
+
+    public function test_company_monthly_budget_uses_active_staff_combined_cap(): void
+    {
+        $staff = User::factory()->create(['role' => 'Staff']);
+        User::factory()->create(['role' => 'Staff']);
+        $inactiveStaff = User::factory()->create(['role' => 'Staff', 'is_active' => false]);
+        $finance = User::factory()->create(['role' => 'Finance']);
+        $category = Category::create(['name' => 'Travel', 'code' => 'TRAVEL', 'is_active' => true]);
+        ExpensePolicy::create([
+            'category_id' => $category->id,
+            'monthly_budget_cap' => 500,
+            'max_single_claim_limit' => 200,
+            'is_active' => true,
+        ]);
+        foreach ([$staff, $inactiveStaff] as $owner) {
+            Claim::create([
+                'user_id' => $owner->user_id,
+                'claim_type' => 'Receipt',
+                'title' => 'Travel expense',
+                'amount' => 100,
+                'status' => 'Pending',
+                'transaction_date' => now()->toDateString(),
+                'predicted_category' => 'Travel',
+                'category_id' => $category->id,
+            ]);
+        }
+
+        $this->actingAs($finance);
+        $result = app(ChatbotActionService::class)->executeAction('check_monthly_budget', []);
+
+        $this->assertSame('company', $result['scope']);
+        $this->assertSame(2, $result['staff_count']);
+        $this->assertSame(1000.0, $result['budgets'][0]['monthly_limit']);
+        $this->assertSame(200.0, $result['budgets'][0]['spent']);
+    }
+
+    public function test_compound_flagged_claim_response_keeps_mileage_rate_and_flag_reason(): void
+    {
+        MileageRate::create(['vehicle_type' => 'Car', 'min_km' => 0, 'max_km' => 100000, 'rate' => 0.60]);
+        $service = app(GeminiChatbotService::class);
+        $reply = $service->formatActionResponse('check_claim_status', [
+            'status' => 'success',
+            'claims' => [[
+                'claim_id' => 11,
+                'voucher_no' => 'CLM-11',
+                'merchant_name' => 'Office Mart',
+                'amount' => 316.60,
+                'status' => 'Pending',
+                'risk_score' => 80,
+                'is_policy_violation' => true,
+                'policy_violation_reason' => 'Amount exceeds the category cap.',
+                'fraud_flags' => [],
+            ]],
+        ], 'claim kereta brp & kenapa claim aku kena flag');
+
+        $this->assertStringContainsString('CLM-11', $reply);
+        $this->assertStringContainsString('Amount exceeds the category cap.', $reply);
+        $this->assertStringContainsString('Kereta RM 0.60/km', $reply);
+    }
+
+    public function test_ambiguous_approval_pronoun_requests_explicit_claim_id_before_any_model_call(): void
+    {
+        $manager = User::factory()->create(['role' => 'Manager']);
+        $this->actingAs($manager);
+        $this->app['session']->put('chatbot_history', [['role' => 'model', 'parts' => [['text' => 'CLM-19, CLM-18']]]]);
+
+        $result = app(GeminiChatbotService::class)->chat([], 'approve tu');
+
+        $this->assertStringContainsString('nombor baucar penuh', $result['reply']);
+        $this->assertStringContainsString('CLM-19', $result['reply']);
+        $this->assertNull($result['action_executed']);
+        $this->assertArrayNotHasKey('chatbot_pending_approval', session()->all());
+    }
+
+    public function test_malay_approval_preview_response_is_localized_and_still_requires_confirmation(): void
+    {
+        $service = app(GeminiChatbotService::class);
+        $reply = $service->formatActionResponse('final_approve_claim', [
+            'status' => 'confirmation_required',
+            'claim_id' => 10,
+            'voucher_no' => 'CLM-10',
+            'merchant_name' => 'Petronas',
+            'amount' => 140,
+            'current_status' => 'Pending',
+            'new_status' => 'Approved',
+            'risk_score' => 0,
+            'is_policy_violation' => false,
+            'notes' => 'Semakan pengurus',
+        ], 'luluskan CLM-10 tu');
+
+        $this->assertStringContainsString('Sila semak sebelum meluluskan **CLM-10**', $reply);
+        $this->assertStringContainsString('Menunggu semakan', $reply);
+        $this->assertStringContainsString('Pilih **Sahkan**', $reply);
+        $this->assertStringContainsString('Tiada perubahan dibuat lagi.', $reply);
     }
 
     public function test_approval_preview_is_role_scoped_and_does_not_change_claim_status(): void

@@ -27,15 +27,18 @@ class PwaAssetsTest extends TestCase
         $this->assertSame('standalone', $manifest['display']);
 
         foreach ([192, 512] as $size) {
-            $icon = collect($manifest['icons'])->first(fn (array $candidate) => $candidate['sizes'] === "{$size}x{$size}" && $candidate['purpose'] === 'any');
-            $this->assertNotNull($icon, "Missing required {$size}x{$size} any-purpose icon.");
+            foreach (['any', 'maskable'] as $purpose) {
+                $icon = collect($manifest['icons'])->first(fn (array $candidate) => $candidate['sizes'] === "{$size}x{$size}" && $candidate['purpose'] === $purpose);
+                $this->assertNotNull($icon, "Missing required {$size}x{$size} {$purpose} icon.");
 
-            $path = public_path(ltrim($icon['src'], '/'));
-            $image = getimagesize($path);
-            $this->assertNotFalse($image, "Icon is unreadable: {$icon['src']}");
-            $this->assertSame($size, $image[0]);
-            $this->assertSame($size, $image[1]);
-            $this->assertSame('image/png', $image['mime']);
+                $path = public_path(ltrim($icon['src'], '/'));
+                $image = getimagesize($path);
+                $this->assertNotFalse($image, "Icon is unreadable: {$icon['src']}");
+                $this->assertSame($size, $image[0]);
+                $this->assertSame($size, $image[1]);
+                $this->assertSame('image/png', $image['mime']);
+                $this->assertLessThan(65536, filesize($path), "Install icon is unexpectedly large: {$icon['src']}");
+            }
         }
     }
 
@@ -49,5 +52,9 @@ class PwaAssetsTest extends TestCase
         $this->assertStringContainsString("path.startsWith('/files/')", $serviceWorker);
         $this->assertStringContainsString("path.startsWith('/api/')", $serviceWorker);
         $this->assertStringContainsString("path.startsWith('/build/assets/')", $serviceWorker);
+        $installHandler = substr($serviceWorker, strpos($serviceWorker, "addEventListener('install'"), strpos($serviceWorker, "addEventListener('activate'") - strpos($serviceWorker, "addEventListener('install'"));
+        $this->assertStringContainsString('self.skipWaiting()', $installHandler);
+        $this->assertStringNotContainsString('fetch(', $installHandler, 'Service worker installation must not block on network asset requests.');
+        $this->assertStringNotContainsString('Promise.all(', $installHandler);
     }
 }

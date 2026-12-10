@@ -11,14 +11,9 @@ const SHELL_ASSETS = [
 ];
 
 self.addEventListener('install', event => {
-    event.waitUntil((async () => {
-        const cache = await caches.open(SHELL_CACHE);
-        await Promise.allSettled(SHELL_ASSETS.map(async asset => {
-            const response = await fetch(asset, { cache: 'reload' });
-            if (response.ok) await cache.put(asset, response);
-        }));
-        await self.skipWaiting();
-    })());
+    // Installation must not wait for a network pre-cache. Android's WebAPK
+    // installer can time out while any of these shell requests is stalled.
+    event.waitUntil(self.skipWaiting());
 });
 
 self.addEventListener('activate', event => {

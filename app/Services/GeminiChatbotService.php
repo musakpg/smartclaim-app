@@ -51,6 +51,32 @@ class GeminiChatbotService
             ];
         }
 
+        if ($this->isAmbiguousApprovalRequest($userMessage ?? '')) {
+            $reply = $this->approvalClarificationReply($userMessage ?? '');
+            $history[] = ['role' => 'user', 'parts' => [['text' => (string) $userMessage]]];
+            $history[] = ['role' => 'model', 'parts' => [['text' => $reply]]];
+
+            return ['reply' => $reply, 'history' => $history, 'action_executed' => null];
+        }
+
+        if ($this->isMonthlyBudgetQuery($userMessage ?? '')) {
+            $actionResult = $this->actionService->executeAction('check_monthly_budget', []);
+            $reply = $this->formatActionResponse('check_monthly_budget', $actionResult, $userMessage);
+            $history[] = ['role' => 'user', 'parts' => [['text' => (string) $userMessage]]];
+            $history[] = ['role' => 'model', 'parts' => [['text' => $reply]]];
+
+            return [
+                'reply' => $reply,
+                'history' => $history,
+                'action_executed' => [
+                    'tool' => 'check_monthly_budget',
+                    'status' => $actionResult['status'] ?? 'error',
+                    'label' => $this->getActionLabel('check_monthly_budget', $actionResult),
+                    'data' => $actionResult,
+                ],
+            ];
+        }
+
         if (empty($this->apiKey)) {
             return [
                 'reply' => "The Gemini API key is not configured in the system environment (`GEMINI_API_KEY`). Please contact your system administrator or set the key in `.env`.",
@@ -232,14 +258,24 @@ class GeminiChatbotService
                 // Approval mutations always pause for a user confirmation in the widget.
                 $activeReceipt = $receiptAttachment ?? $sessionReceipt;
                 if (in_array($toolName, ['pre_approve_claim', 'final_approve_claim'], true)) {
-                    $actionResult = $this->actionService->previewApprovalAction($toolName, $toolArgs);
+                    $explicitClaimId = $this->explicitClaimId($userMessage ?? '');
+                    if ($explicitClaimId !== null) {
+                        // Honor the ID the user actually typed; never let the model substitute a nearby list item.
+                        $toolArgs['claim_id'] = $explicitClaimId;
+                    }
+                    $actionResult = $explicitClaimId !== null
+                        ? $this->actionService->previewApprovalAction($toolName, $toolArgs)
+                        : ['status' => 'clarification_required', 'message' => $this->approvalClarificationReply($userMessage ?? '')];
                     if (($actionResult['status'] ?? null) === 'confirmation_required') {
+                        $language = $this->isMalayMessage($userMessage ?? '') ? 'ms' : 'en';
+                        $actionResult['language'] = $language;
                         $currentUser = Auth::user();
                         session(['chatbot_pending_approval' => [
                             'tool' => $toolName,
                             'args' => $actionResult['args'],
                             'claim_id' => (int) $actionResult['claim_id'],
                             'user_id' => (int) ($currentUser->user_id ?? $currentUser->id),
+                            'language' => $language,
                             'created_at' => now()->timestamp,
                         ]]);
                     }
@@ -298,12 +334,14 @@ class GeminiChatbotService
                     ],
                 ];
 
-                $actionBadge = [
-                    'tool' => $toolName,
-                    'status' => $actionResult['status'] ?? 'completed',
-                    'label' => $this->getActionLabel($toolName, $actionResult),
-                    'data' => $actionResult,
-                ];
+                $actionBadge = ($actionResult['status'] ?? null) === 'clarification_required'
+                    ? null
+                    : [
+                        'tool' => $toolName,
+                        'status' => $actionResult['status'] ?? 'completed',
+                        'label' => $this->getActionLabel($toolName, $actionResult),
+                        'data' => $actionResult,
+                    ];
 
                 return [
                     'reply' => $conversationalReply,
@@ -371,6 +409,84 @@ class GeminiChatbotService
      * @param bool $hasImage
      * @return bool
      */
+    protected function isMalayMessage(string $message): bool
+    {
+        return (bool) preg_match('/\b(tindakan|tuntut|tuntutan|resit|semak|bantu|saya|aku|nak|buat|baki|bajet|kenderaan|kereta|syarikat|elaun|petrol|minyak|mohon|sahkan|luluskan|lulus|tu|itu|ni|brp|berapa|kenapa|boleh|motor|motosikal)\b/i', trim($message));
+    }
+
+    protected function isAmbiguousApprovalRequest(string $message): bool
+    {
+        return (bool) preg_match('/\b(approve|pre[- ]approve|final[- ]approve|luluskan|pra[- ]luluskan)\b/i', $message)
+            && !$this->containsExplicitClaimId($message);
+    }
+
+    protected function isMonthlyBudgetQuery(string $message): bool
+    {
+        return (bool) preg_match('/\b(budget|bajet)\b/i', $message)
+            && (bool) preg_match('/\b(month|monthly|bulanan|mtd|remaining|balance|baki|utili[sz]ation|spent|spend|had|limit)\b/i', $message);
+    }
+
+    protected function containsExplicitClaimId(string $message): bool
+    {
+        return $this->explicitClaimId($message) !== null;
+    }
+
+    protected function explicitClaimId(string $message): ?int
+    {
+        preg_match_all('/\bCLM[\s-]*(\d+)\b/i', $message, $matches);
+        $ids = array_values(array_unique(array_map('intval', $matches[1] ?? [])));
+
+        return count($ids) === 1 ? $ids[0] : null;
+    }
+
+    protected function approvalClarificationReply(string $message): string
+    {
+        return $this->isMalayMessage($message)
+            ? 'Tuntutan yang mana? Sila nyatakan nombor baucar penuh, contohnya **CLM-19**, sebelum saya menyediakan pratonton kelulusan.'
+            : 'Which claim do you mean? Please specify the exact voucher ID, for example **CLM-19**, before I prepare an approval preview.';
+    }
+
+    protected function translateClaimStatus(string $status): string
+    {
+        return match ($status) {
+            'Pending' => 'Menunggu semakan',
+            'Pre-Approved' => 'Pra-diluluskan',
+            'Pending Manager' => 'Menunggu kelulusan pengurus',
+            'Approved' => 'Diluluskan',
+            'Rejected' => 'Ditolak',
+            'Reimbursed' => 'Dibayar balik',
+            default => $status,
+        };
+    }
+
+    protected function appendMileageRatesWhenRequested(string $reply, string $message, bool $isMalay): string
+    {
+        $asksRate = preg_match('/\b(rate|kadar|brp|berapa|how much|per\s?km|mileage|elaun)\b/i', $message);
+        $mentionsVehicleOrClaim = preg_match('/\b(car|kereta|motorcycle|motosikal|motor|claim|tuntutan)\b/i', $message);
+        if (!$asksRate || !$mentionsVehicleOrClaim) {
+            return $reply;
+        }
+
+        $rates = \App\Models\MileageRate::query()->orderBy('vehicle_type')->get();
+        if ($rates->isEmpty()) {
+            return $reply . "\n" . ($isMalay ? 'Kadar mileage belum dikonfigurasikan.' : 'No mileage rates are configured.');
+        }
+
+        $formattedRates = $rates->map(function ($rate) use ($isMalay) {
+            $type = $rate->vehicle_type;
+            if ($isMalay) {
+                $type = match (strtolower($type)) {
+                    'car' => 'Kereta',
+                    'motorcycle', 'motor' => 'Motosikal',
+                    default => $type,
+                };
+            }
+            return $type . ' RM ' . number_format((float) $rate->rate, 2) . '/km';
+        })->implode('; ');
+
+        return $reply . "\n" . ($isMalay ? 'Kadar mileage semasa: ' : 'Current mileage rates: ') . $formattedRates . '.';
+    }
+
     public function isExplicitlyOutOfScope(string $message, bool $hasImage = false): bool
     {
         if ($hasImage) {
@@ -444,16 +560,18 @@ class GeminiChatbotService
             return (string) ($result['message'] ?? 'I could not complete that action. Please check the claim and try again.');
         }
 
-        $isMalay = (bool) preg_match('/\b(tindakan|tuntut|tuntutan|resit|semak|bantu|saya|nak|buat|baki|kenderaan|kereta|syarikat|elaun|petrol|minyak|mohon|sahkan|luluskan)\b/i', trim((string) $userMessage));
+        $isMalay = $this->isMalayMessage((string) $userMessage);
         $voucher = $result['voucher_no'] ?? (!empty($result['claim_id']) ? 'CLM-' . $result['claim_id'] : null);
 
         if (($result['status'] ?? null) === 'confirmation_required') {
-            $risk = isset($result['risk_score']) ? 'Risk score: ' . (int) $result['risk_score'] . '/100.' : '';
+            $risk = isset($result['risk_score']) ? ($isMalay ? 'Skor risiko: ' : 'Risk score: ') . (int) $result['risk_score'] . '/100.' : '';
             $policy = !empty($result['is_policy_violation'])
-                ? 'Policy flag: ' . ($result['policy_violation_reason'] ?: 'Review required.')
-                : 'No policy violation is recorded.';
+                ? ($isMalay ? 'Flag dasar: ' : 'Policy flag: ') . ($result['policy_violation_reason'] ?: ($isMalay ? 'Semakan diperlukan.' : 'Review required.'))
+                : ($isMalay ? 'Tiada pelanggaran dasar direkodkan.' : 'No policy violation is recorded.');
             if ($isMalay) {
-                return "Sila semak sebelum meluluskan **{$voucher}**: {$result['merchant_name']}, RM " . number_format((float) $result['amount'], 2) . ". Status semasa: {$result['current_status']}. {$risk} {$policy}\nCatatan dicadangkan: {$result['notes']}\nSahkan dengan butang **Confirm** untuk menukar status kepada {$result['new_status']}, atau pilih **Cancel**. Tiada perubahan dibuat lagi.";
+                $currentStatus = $this->translateClaimStatus((string) $result['current_status']);
+                $newStatus = $this->translateClaimStatus((string) $result['new_status']);
+                return "Sila semak sebelum meluluskan **{$voucher}**: {$result['merchant_name']}, RM " . number_format((float) $result['amount'], 2) . ". Status semasa: {$currentStatus}. {$risk} {$policy}\nCatatan dicadangkan: {$result['notes']}\nPilih **Sahkan** untuk menukar status kepada {$newStatus}, atau pilih **Batal**. Tiada perubahan dibuat lagi.";
             }
 
             return "Review before approving **{$voucher}**: {$result['merchant_name']}, RM " . number_format((float) $result['amount'], 2) . ". Current status: {$result['current_status']}. {$risk} {$policy}\nProposed notes: {$result['notes']}\nChoose **Confirm** to change the status to {$result['new_status']}, or **Cancel**. No change has been made yet.";
@@ -499,6 +617,22 @@ class GeminiChatbotService
                 if (!empty($claim['policy_violation_reason'])) {
                     $line .= ($isMalay ? ' · Dasar: ' : ' · Policy: ') . $claim['policy_violation_reason'];
                 }
+                $fraudFlags = $claim['fraud_flags'] ?? [];
+                if (is_string($fraudFlags)) {
+                    $fraudFlags = json_decode($fraudFlags, true) ?: [$fraudFlags];
+                }
+                $reason = trim((string) ($claim['policy_violation_reason'] ?? ''));
+                if ($reason === '' && is_array($fraudFlags)) {
+                    $reason = implode('; ', array_filter(array_map('strval', $fraudFlags)));
+                }
+                $isFlagged = !empty($claim['is_policy_violation']) || (int) ($claim['risk_score'] ?? 0) >= 50 || $reason !== '';
+                if ($isFlagged && $reason === '') {
+                    $line .= $isMalay
+                        ? ' · Sebab flag tidak direkodkan (skor risiko ' . (int) ($claim['risk_score'] ?? 0) . '/100)'
+                        : ' · No flag reason recorded (risk score ' . (int) ($claim['risk_score'] ?? 0) . '/100)';
+                } elseif ($isFlagged && empty($claim['policy_violation_reason']) && $reason !== '') {
+                    $line .= ($isMalay ? ' · Sebab flag: ' : ' · Flag reason: ') . $reason;
+                }
                 $lines[] = $line;
             }
 
@@ -518,7 +652,48 @@ class GeminiChatbotService
                     'recent' => 'Recent claims:',
                     default => 'Claim details:',
                 };
-            return $lead . "\n" . implode("\n", $lines);
+            $reply = $lead . "\n" . implode("\n", $lines);
+            return $this->appendMileageRatesWhenRequested($reply, (string) $userMessage, $isMalay);
+        }
+
+        if ($toolName === 'check_monthly_budget') {
+            $rows = $result['budgets'] ?? [];
+            if (!$rows) {
+                return $isMalay ? 'Tiada polisi had bajet bulanan yang aktif untuk dipaparkan.' : 'No active monthly budget policies are configured.';
+            }
+
+            $isCompanyScope = ($result['scope'] ?? 'personal') === 'company';
+            $lead = $isMalay
+                ? ($isCompanyScope ? 'Ringkasan perbelanjaan syarikat setakat ' : 'Baki bajet peribadi setakat ') . ($result['month'] ?? '') . ':'
+                : ($isCompanyScope ? 'Company month-to-date spending as of ' : 'Personal month-to-date budget as of ') . ($result['month'] ?? '') . ':';
+            if ($isCompanyScope) {
+                $lead .= $isMalay
+                    ? ' had gabungan dikira daripada ' . (int) ($result['staff_count'] ?? 0) . ' staf aktif.'
+                    : ' combined limits are calculated from ' . (int) ($result['staff_count'] ?? 0) . ' active staff.';
+            }
+
+            $lines = [];
+            foreach ($rows as $row) {
+                $spent = number_format((float) ($row['spent'] ?? 0), 2);
+                $limit = number_format((float) ($row['monthly_limit'] ?? 0), 2);
+                $remaining = number_format((float) ($row['remaining'] ?? 0), 2);
+                $category = $row['category'] ?? ($isMalay ? 'Kategori umum' : 'General');
+                $spentLabel = $isMalay ? 'dibelanjakan' : 'spent';
+                $remainingLabel = $isMalay ? 'baki' : 'remaining';
+                $line = "- **{$category}**: RM {$spent} {$spentLabel} daripada RM {$limit}; RM {$remaining} {$remainingLabel}";
+                if ((float) ($row['over_by'] ?? 0) > 0) {
+                    $over = number_format((float) $row['over_by'], 2);
+                    $line .= $isMalay ? " (melebihi had RM {$over})" : " (over limit by RM {$over})";
+                } elseif (isset($row['utilization_percent'])) {
+                    $line .= ' (' . number_format((float) $row['utilization_percent'], 1) . '%)';
+                }
+                $lines[] = $line;
+            }
+
+            $resetNote = $isMalay
+                ? 'Had bulanan ditetapkan semula pada awal bulan berikutnya.'
+                : 'Monthly limits reset at the start of next month.';
+            return $lead . "\n" . implode("\n", $lines) . "\n" . $resetNote;
         }
 
         if ($toolName === 'pre_approve_claim') {
@@ -646,6 +821,19 @@ class GeminiChatbotService
                                 ],
                             ],
                             'required' => ['category', 'amount', 'merchant_name', 'description'],
+                        ],
+                    ],
+                    [
+                        'name' => 'check_monthly_budget',
+                        'description' => 'Read the current month-to-date claim spend and remaining amount against active monthly category limits. Staff see only their own usage; Finance and Managers see company totals against the combined active-staff caps. Use this for monthly budget balance or utilization questions.',
+                        'parameters' => [
+                            'type' => 'object',
+                            'properties' => [
+                                'language' => [
+                                    'type' => 'string',
+                                    'description' => 'Language code for the answer, such as en or ms.',
+                                ],
+                            ],
                         ],
                     ],
                     [
@@ -821,6 +1009,8 @@ Mileage rates:
 {$mileageRateSummary}
 Receipt upload accepts JPEG, PNG, WEBP, or PDF files up to 5 MB.
 For a Finance payout-readiness query, call `check_claim_status` with `status_filter=ready_for_payout`; report approved claims as awaiting payout and never imply that payment was made. For audit queues use `pending_review`; for risk or policy flags use `flagged`.
+For any request about month-to-date budget spend, utilization, or remaining balance, call `check_monthly_budget`; never claim utilization without returning actual spent, limit, and remaining figures. Staff results are personal; Finance and Manager results are company totals against combined active-staff category caps. When referring to the monthly reset in BM, use the correct phrase `ditetapkan semula`.
+Never infer a claim ID from a prior list for an approval. If the current message does not contain an explicit `CLM-<number>` voucher ID, ask the user to specify it in their language before preparing an approval preview.
 
 Language Policy (STRICT):
 - DEFAULT SYSTEM LANGUAGE: English. If the user initiates or communicates in English (or clicks an English action chip like "⚡ Action: ..."), you MUST respond 100% in professional English. Use English review templates ("Merchant:", "Date:", "Amount:", "Category:", "Purpose:", "Vehicle Plate:") and English action chips ("⚡ Action: ...").
@@ -1094,6 +1284,7 @@ TEXT;
         return match ($toolName) {
             'submit_claim' => ($voucher ? "{$voucher} " : "") . "submitted for audit" . (!empty($result['vehicle_plate']) ? " ({$result['vehicle_plate']})" : ""),
             'check_claim_status' => "Claim status verified",
+            'check_monthly_budget' => 'Monthly budget checked',
             'pre_approve_claim' => ($voucher ? "{$voucher} " : "") . "pre-approved by Finance",
             'final_approve_claim' => ($voucher ? "{$voucher} " : "") . "approved by Management",
             default => "Action executed: {$toolName}",

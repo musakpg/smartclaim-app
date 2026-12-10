@@ -445,7 +445,7 @@
                                     </template>
 
                                     <!-- Explicit read-before-write confirmation for approval actions -->
-                                    <template x-if="msg.action && msg.action.status === 'confirmation_required' && ['pre_approve_claim', 'final_approve_claim'].includes(msg.action.tool)">
+                                    <template x-if="msg.action && msg.action.status === 'confirmation_required' && ['pre_approve_claim', 'final_approve_claim'].includes(msg.action.tool) && msg.action.data.language !== 'ms'">
                                         <section class="mt-3 w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950" aria-label="Approval confirmation">
                                             <div class="flex items-start gap-2">
                                                 <i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-700" aria-hidden="true"></i>
@@ -460,6 +460,26 @@
                                             <div class="mt-3 flex flex-wrap justify-end gap-2">
                                                 <button type="button" @click="sendApprovalConfirmation('cancel', msg.action.data.claim_id)" :disabled="isLoading" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50" aria-label="Cancel approval">Cancel</button>
                                                 <button type="button" @click="sendApprovalConfirmation('confirm', msg.action.data.claim_id)" :disabled="isLoading" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50" aria-label="Confirm approval">Confirm</button>
+                                            </div>
+                                        </section>
+                                    </template>
+
+                                    <template x-if="msg.action && msg.action.status === 'confirmation_required' && ['pre_approve_claim', 'final_approve_claim'].includes(msg.action.tool) && msg.action.data.language === 'ms'">
+                                        <section class="mt-3 w-full rounded-xl border border-amber-200 bg-amber-50 p-3 text-amber-950" aria-label="Pengesahan kelulusan">
+                                            <div class="flex items-start gap-2">
+                                                <i class="fa-solid fa-triangle-exclamation mt-0.5 text-amber-700" aria-hidden="true"></i>
+                                                <div class="min-w-0 flex-1 text-[11px] leading-relaxed">
+                                                    <p class="font-semibold" x-text="msg.action.tool === 'pre_approve_claim' ? 'Sahkan pra-kelulusan Finance' : 'Sahkan kelulusan Pengurus'"></p>
+                                                    <p class="mt-1 break-words"><span class="font-semibold" x-text="msg.action.data.voucher_no"></span> · <span x-text="msg.action.data.merchant_name"></span> · RM <span x-text="Number(msg.action.data.amount || 0).toFixed(2)"></span></p>
+                                                    <p class="mt-0.5">Status: <span x-text="({'Pending':'Menunggu semakan','Pre-Approved':'Pra-diluluskan','Pending Manager':'Menunggu kelulusan pengurus','Approved':'Diluluskan'}[msg.action.data.current_status] || msg.action.data.current_status)"></span> → <span class="font-semibold" x-text="({'Pending':'Menunggu semakan','Pre-Approved':'Pra-diluluskan','Pending Manager':'Menunggu kelulusan pengurus','Approved':'Diluluskan'}[msg.action.data.new_status] || msg.action.data.new_status)"></span></p>
+                                                    <p class="mt-1" x-text="msg.action.data.is_policy_violation ? ('Flag dasar: ' + (msg.action.data.policy_violation_reason || 'Semakan diperlukan.')) : 'Tiada pelanggaran dasar direkodkan.'"></p>
+                                                    <p class="mt-1" x-text="'Skor risiko: ' + Number(msg.action.data.risk_score || 0) + '/100'"></p>
+                                                    <p class="mt-1 break-words">Catatan dicadangkan: <span x-text="msg.action.data.notes"></span></p>
+                                                </div>
+                                            </div>
+                                            <div class="mt-3 flex flex-wrap justify-end gap-2">
+                                                <button type="button" @click="sendApprovalConfirmation('cancel', msg.action.data.claim_id, 'ms')" :disabled="isLoading" class="rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-700 hover:bg-slate-100 disabled:opacity-50" aria-label="Batalkan kelulusan">Batal</button>
+                                                <button type="button" @click="sendApprovalConfirmation('confirm', msg.action.data.claim_id, 'ms')" :disabled="isLoading" class="rounded-lg bg-emerald-700 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-emerald-800 disabled:opacity-50" aria-label="Sahkan kelulusan">Sahkan</button>
                                             </div>
                                         </section>
                                     </template>
@@ -1052,10 +1072,10 @@ function chatbotWidget(config) {
             this.sendMessage();
         },
 
-        sendApprovalConfirmation(decision, claimId) {
-            this.userInput = decision === 'confirm'
-                ? `Confirm approval for CLM-${claimId}`
-                : `Cancel approval for CLM-${claimId}`;
+        sendApprovalConfirmation(decision, claimId, language = 'en') {
+            this.userInput = language === 'ms'
+                ? (decision === 'confirm' ? `Sahkan kelulusan CLM-${claimId}` : `Batalkan kelulusan CLM-${claimId}`)
+                : (decision === 'confirm' ? `Confirm approval for CLM-${claimId}` : `Cancel approval for CLM-${claimId}`);
             this.sendMessage(decision, claimId);
         },
 
