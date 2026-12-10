@@ -624,7 +624,8 @@ class ChatbotActionService
         $budgets = $policies->map(function (ExpensePolicy $policy) use ($user, $isStaff, $staffCount, $start, $end) {
             $categoryName = $policy->category->name ?? 'General';
             $claims = Claim::query()
-                ->whereBetween('transaction_date', [$start, $end])
+                ->whereDate('transaction_date', '>=', $start)
+                ->whereDate('transaction_date', '<=', $end)
                 ->where('status', '!=', 'Rejected')
                 ->where(function ($query) use ($categoryName, $policy) {
                     $query->where('predicted_category', $categoryName);
