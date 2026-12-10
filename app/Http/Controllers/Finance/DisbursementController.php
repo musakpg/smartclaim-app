@@ -5,6 +5,7 @@ namespace App\Http\Controllers\Finance;
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
 use App\Models\Claim;
+use App\Services\PrivateAttachmentStorage;
 use App\Models\CashAdvance;
 use App\Services\NotificationService;
 use App\Services\ReceiptOcrService;
@@ -155,13 +156,13 @@ class DisbursementController extends Controller
                     ]);
 
                     if ($request->hasFile('payment_proof')) {
-                        $proofPath = $request->file('payment_proof')->store('payment_proofs', 'private');
+                        $proofPath = app(PrivateAttachmentStorage::class)->storeUploadedFile($request->file('payment_proof'), 'payment_proofs');
                     }
                     $cleanRef = 'CONTRA-' . $advance->advance_id . ' & ' . strtoupper(trim($request->input('payment_reference')));
                 }
             } else {
                 if ($request->hasFile('payment_proof')) {
-                    $proofPath = $request->file('payment_proof')->store('payment_proofs', 'private');
+                    $proofPath = app(PrivateAttachmentStorage::class)->storeUploadedFile($request->file('payment_proof'), 'payment_proofs');
                 }
                 $cleanRef = strtoupper(trim($request->input('payment_reference')));
             }
@@ -222,7 +223,7 @@ class DisbursementController extends Controller
         ]);
 
         try {
-            $proofPath = $request->file('payment_proof')->store('payment_proofs', 'private');
+            $proofPath = app(PrivateAttachmentStorage::class)->storeUploadedFile($request->file('payment_proof'), 'payment_proofs');
             $now = Carbon::now();
             $paymentRef = strtoupper(trim($request->input('payment_reference')));
             $claimIds = $request->input('claim_ids');

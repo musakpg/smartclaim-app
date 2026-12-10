@@ -145,18 +145,9 @@
 
     <div class="section-title">Audit Attachments</div>
     <div class="attachments">
-        @if($claim->receipt_path)
-            @php
-                $receiptFullPath = storage_path('app/public/' . $claim->receipt_path);
-                $receiptBase64 = '';
-                if(file_exists($receiptFullPath)) {
-                    $type = pathinfo($receiptFullPath, PATHINFO_EXTENSION);
-                    $data = file_get_contents($receiptFullPath);
-                    $receiptBase64 = 'data:image/' . $type . ';base64,' . base64_encode($data);
-                }
-            @endphp
-            @if($receiptBase64)
-                <img src="{{ $receiptBase64 }}" alt="Original Receipt">
+        @if($claim->receipt_image_path)
+            @if($receiptDataUri)
+                <img src="{{ $receiptDataUri }}" alt="Original Receipt">
             @else
                 <p>Receipt image not found on disk.</p>
             @endif
@@ -164,20 +155,13 @@
             <p>No receipt uploaded.</p>
         @endif
 
-        @if($claim->proof_of_payment_path)
-            @php
-                $proofFullPath = storage_path('app/public/' . $claim->proof_of_payment_path);
-                $proofBase64 = '';
-                if(file_exists($proofFullPath)) {
-                    $type = pathinfo($proofFullPath, PATHINFO_EXTENSION);
-                    $data = file_get_contents($proofFullPath);
-                    $proofBase64 = 'data:image/' . $type . ';base64,' . base64_encode($data);
-                }
-            @endphp
-            @if($proofBase64)
-                <img src="{{ $proofBase64 }}" alt="Proof of Payment">
+        @if($claim->payment_proof_path)
+            @if($paymentDataUri)
+                <img src="{{ $paymentDataUri }}" alt="Proof of Payment">
+            @elseif($paymentAttachment && $paymentAttachment['mime_type'] === 'application/pdf')
+                <p>Payment proof PDF is attached to this claim record: {{ basename($claim->payment_proof_path) }}</p>
             @else
-                <p>Proof of payment image not found on disk.</p>
+                <p>Proof of payment attachment is unavailable.</p>
             @endif
         @endif
     </div>

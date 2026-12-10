@@ -9,6 +9,7 @@ use Tests\TestCase;
 use App\Models\User;
 use App\Models\Claim;
 use App\Models\Vehicle;
+use App\Models\ClaimAttachment;
 
 class Phase1SecurityProtectionTest extends TestCase
 {
@@ -65,6 +66,38 @@ class Phase1SecurityProtectionTest extends TestCase
 
         $response = $this->actingAs($staff)->get('/files/receipts/my_receipt.jpg');
         $response->assertStatus(200);
+    }
+
+    public function test_serve_file_uses_tidb_attachment_when_private_disk_copy_is_missing()
+    {
+        Storage::fake('private');
+        $staff = User::factory()->create(['role' => 'Staff']);
+        $path = 'receipts/persistent-receipt.png';
+        $image = UploadedFile::fake()->image('receipt.png', 32, 24);
+        $contents = file_get_contents($image->getRealPath());
+
+        Claim::create([
+            'user_id' => $staff->user_id,
+            'title' => 'Persistent receipt',
+            'amount' => 45.00,
+            'merchant_name' => 'Store',
+            'receipt_image_path' => $path,
+            'status' => 'Pending',
+        ]);
+        ClaimAttachment::create([
+            'path' => $path,
+            'mime_type' => 'image/png',
+            'original_name' => 'receipt.png',
+            'file_size' => strlen($contents),
+            'content_base64' => base64_encode($contents),
+        ]);
+
+        $response = $this->actingAs($staff)->get('/files/' . $path);
+
+        $response->assertOk();
+        $response->assertHeader('Content-Type', 'image/png');
+        $this->assertSame($contents, $response->getContent());
+        Storage::disk('private')->assertMissing($path);
     }
 
     public function test_serve_file_allows_manager_and_finance_to_access_private_documents()

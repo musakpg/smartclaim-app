@@ -4,9 +4,9 @@ namespace App\Http\Controllers;
 
 use App\Models\Claim;
 use App\Models\Vehicle;
+use App\Services\PrivateAttachmentStorage;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
-use Illuminate\Support\Facades\Storage;
 
 class FileAccessController extends Controller
 {
@@ -54,10 +54,16 @@ class FileAccessController extends Controller
             abort(403, 'Unauthorized access to this private document.');
         }
 
-        if (!Storage::disk('private')->exists($path)) {
+        $attachment = app(PrivateAttachmentStorage::class)->retrieve($path);
+        if (!$attachment) {
             abort(404, 'File not found on private storage.');
         }
 
-        return response()->file(Storage::disk('private')->path($path));
+        return response($attachment['contents'], 200, [
+            'Content-Type' => $attachment['mime_type'] ?: 'application/octet-stream',
+            'Content-Disposition' => 'inline; filename="' . str_replace('"', '', basename($path)) . '"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, max-age=300',
+        ]);
     }
 }

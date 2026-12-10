@@ -17,6 +17,7 @@ use App\Services\BudgetEnforcementService;
 use App\Services\FraudDetectionService;
 use App\Services\MileageDistanceService;
 use App\Services\NotificationService;
+use App\Services\PrivateAttachmentStorage;
 use App\Services\ReceiptOcrService;
 use App\Services\SlaTrackingService;
 use App\Services\SoftDuplicateService;
@@ -164,7 +165,7 @@ class ClaimSubmissionController extends Controller
             $calculatedAmount = round($km * $ratePerKm, 2);
 
             if ($request->hasFile('mileage_document')) {
-                $imagePath = $request->file('mileage_document')->store('receipts', 'private');
+                $imagePath = app(PrivateAttachmentStorage::class)->storeUploadedFile($request->file('mileage_document'), 'receipts');
             }
 
             $merchantName = "Aero Art Mileage ({$vehicleType})";
@@ -241,7 +242,7 @@ class ClaimSubmissionController extends Controller
             }
 
             if ($request->hasFile('receipt')) {
-                $imagePath = $request->file('receipt')->store('receipts', 'private');
+                $imagePath = app(PrivateAttachmentStorage::class)->storeUploadedFile($request->file('receipt'), 'receipts');
             }
         }
 
@@ -730,7 +731,7 @@ class ClaimSubmissionController extends Controller
                 }
 
                 if ($request->hasFile('mileage_document')) {
-                    $claim->receipt_image_path = $request->file('mileage_document')->store('receipts', 'private');
+                    $claim->receipt_image_path = app(PrivateAttachmentStorage::class)->storeUploadedFile($request->file('mileage_document'), 'receipts');
                 }
             } else {
                 $claim->title = $request->input('title');
@@ -747,7 +748,7 @@ class ClaimSubmissionController extends Controller
                 }
 
                 if ($request->hasFile('receipt_image')) {
-                    $claim->receipt_image_path = $request->file('receipt_image')->store('receipts', 'private');
+                    $claim->receipt_image_path = app(PrivateAttachmentStorage::class)->storeUploadedFile($request->file('receipt_image'), 'receipts');
                     $claim->receipt_image_hash = $replacementReceiptHash;
                 }
             }

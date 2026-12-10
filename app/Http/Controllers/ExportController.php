@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use Illuminate\Http\Request;
 use App\Models\Claim;
 use App\Models\AuditLog;
+use App\Services\PrivateAttachmentStorage;
 use Illuminate\Support\Facades\Auth;
 use Carbon\Carbon;
 
@@ -156,7 +157,26 @@ class ExportController extends Controller
             );
         }
 
-        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('exports.claim_voucher_pdf', compact('claim'));
+        $attachmentStorage = app(PrivateAttachmentStorage::class);
+        $receiptAttachment = $claim->receipt_image_path
+            ? $attachmentStorage->retrieve($claim->receipt_image_path)
+            : null;
+        $paymentAttachment = $claim->payment_proof_path
+            ? $attachmentStorage->retrieve($claim->payment_proof_path)
+            : null;
+        $receiptDataUri = $receiptAttachment && str_starts_with($receiptAttachment['mime_type'], 'image/')
+            ? 'data:' . $receiptAttachment['mime_type'] . ';base64,' . base64_encode($receiptAttachment['contents'])
+            : null;
+        $paymentDataUri = $paymentAttachment && str_starts_with($paymentAttachment['mime_type'], 'image/')
+            ? 'data:' . $paymentAttachment['mime_type'] . ';base64,' . base64_encode($paymentAttachment['contents'])
+            : null;
+
+        $pdf = \Barryvdh\DomPDF\Facade\Pdf::loadView('exports.claim_voucher_pdf', compact(
+            'claim',
+            'receiptDataUri',
+            'paymentDataUri',
+            'paymentAttachment'
+        ));
         $fileName = 'Voucher_CLM-' . str_pad($claim->claim_id, 4, '0', STR_PAD_LEFT) . '_' . date('Ymd') . '.pdf';
         
         return $pdf->download($fileName);

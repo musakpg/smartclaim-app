@@ -4,6 +4,7 @@ namespace App\Http\Controllers;
 
 use App\Models\Claim;
 use App\Services\GeminiChatbotService;
+use App\Services\PrivateAttachmentStorage;
 use App\Services\ReceiptOcrService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -104,7 +105,7 @@ class ChatbotController extends Controller
                 }
 
                 // Store receipt binary safely in private disk storage
-                $storedPath = $receiptFile->store('receipts', 'private');
+                $storedPath = app(PrivateAttachmentStorage::class)->storeUploadedFile($receiptFile, 'receipts');
 
                 $mimeType = $receiptFile->getMimeType();
                 $base64Data = base64_encode(file_get_contents($realPath));
