@@ -751,9 +751,11 @@
 
                 draftNotice: '',
                 draftAvailable: false,
+                draftSuppressed: false,
                 draftFields: ['activeForm', 'selectedVehicleId', 'vehicleType', 'vehiclePlate', 'mileageKm', 'mileageTitle', 'merchant', 'invoiceNo', 'location', 'date', 'amount', 'paymentMethod', 'category', 'businessPurpose', 'items'],
                 saveDraft(intentional = false) {
-                    if (this.isSubmitting) return;
+                    if (intentional) this.draftSuppressed = false;
+                    if (this.isSubmitting || this.draftSuppressed) return;
                     const fields = Object.fromEntries(this.draftFields.map(key => [key, this[key]]));
                     if (!fields.merchant && !fields.businessPurpose && !fields.mileageTitle && !fields.amount && !fields.mileageKm) return;
                     const saved = smartClaimDrafts.save('{{ auth()->id() }}', 'form', fields);
@@ -767,6 +769,7 @@
                     this.draftNotice = 'Draft restored. Reattach your receipt or route proof before submitting.';
                 },
                 discardDraft() {
+                    this.draftSuppressed = true;
                     smartClaimDrafts.discard('{{ auth()->id() }}');
                     this.draftAvailable = false;
                     this.draftNotice = 'Saved draft discarded.';
@@ -774,7 +777,7 @@
                 init() {
                     this.draftAvailable = !!smartClaimDrafts.read('{{ auth()->id() }}');
                     if (new URLSearchParams(location.search).get('resume') === '1') this.resumeDraft();
-                    this.draftFields.forEach(key => this.$watch(key, () => this.saveDraft()));
+                    this.draftFields.forEach(key => this.$watch(key, () => { this.draftSuppressed = false; this.saveDraft(); }));
                     window.addEventListener('pagehide', () => this.saveDraft());
                     const amountInput = document.getElementById('amount_input');
                     if (amountInput) {

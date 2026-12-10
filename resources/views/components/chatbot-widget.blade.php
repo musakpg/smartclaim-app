@@ -557,7 +557,7 @@
         </div>
 
         <div class="px-3 text-xs text-slate-600" role="status">
-            <template x-if="savedDraft"><p>Continue where you left <button type="button" @click="resumeChatDraft()" class="underline">Resume</button> <button type="button" @click="smartClaimDrafts.discard('{{ auth()->id() }}', 'chat'); savedDraft = null" class="underline">Discard</button></p></template>
+            <template x-if="savedDraft"><p>Continue where you left <button type="button" @click="resumeChatDraft()" class="underline">Resume</button> <button type="button" @click="discardChatDraft()" class="underline">Discard</button></p></template>
             <p x-text="draftNotice"></p>
             <button type="button" @click="saveChatDraft(); draftNotice = 'Draft saved on this browser.'" class="underline">Save draft</button>
         </div>
@@ -921,7 +921,7 @@ function chatbotWidget(config) {
             this.$watch('userInput', () => this.saveChatDraft());
             window.addEventListener('pagehide', () => this.saveChatDraft());
             window.addEventListener('resume-chat-draft', () => this.resumeChatDraft());
-            window.addEventListener('discard-chat-draft', () => { this.savedDraft = null; this.userInput = ''; });
+            window.addEventListener('discard-chat-draft', () => this.discardChatDraft());
             setTimeout(() => { this.savedDraft = window.smartClaimDrafts?.read('{{ auth()->id() }}', 'chat'); }, 500);
 
             const savedIsOpen = sessionStorage.getItem('smartclaim_chatbot_open');
@@ -941,6 +941,13 @@ function chatbotWidget(config) {
             });
         },
 
+        discardChatDraft() {
+            window.smartClaimDrafts?.discard('{{ auth()->id() }}', 'chat');
+            this.savedDraft = null;
+            this.draftClaim = { is_mileage: false, merchant_name: '', amount: '', category: '', vehicle_plate: '', description: '' };
+            this.userInput = '';
+            this.draftNotice = 'Draft discarded.';
+        },
         saveChatDraft() {
             if (this.isLoading || !window.smartClaimDrafts) return;
             if (!this.userInput.trim() && !this.draftClaim.merchant_name && !this.draftClaim.origin) return;

@@ -218,3 +218,7 @@
 - Follow-up: `resources/views/finance/auditing.blade.php` and `tests/Feature/ClaimPhaseTwoTest.php`
   - Reason: Finance needed a visible structured rejection path alongside the existing revision and pre-approval controls.
   - Change: Added reason, mandatory notes and explicit rejection confirmation using the existing locked decision endpoint; exercise Finance rejection in the decision regression test.
+
+- Follow-up: `resources/views/claims/create.blade.php`, `resources/views/components/chatbot-widget.blade.php`, `resources/views/components/claim-draft-resume.blade.php`, `tests/Browser/claim-drafts.test.cjs`
+  - Reason: Discarded or completed drafts must not be recreated by a subsequent navigation save.
+  - Change: Suppress unchanged discarded form drafts, reset discarded chat fields, hide successfully submitted drafts before card initialization, and add a discard/auto-save regression case.

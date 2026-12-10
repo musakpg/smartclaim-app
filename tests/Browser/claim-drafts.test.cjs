@@ -57,3 +57,14 @@ test('OCR fields auto-save without opening edit modal and resume in a new widget
     assert.equal(restored.selectedFile, null);
     assert.equal(restored.sessionReceiptPreview, null);
 });
+
+test('discarded chatbot draft does not reappear on the next auto-save', () => {
+    const context = browser();
+    const app = widget(context);
+    app.userInput = 'unfinished claim';
+    app.saveChatDraft();
+    assert.notEqual(context.smartClaimDrafts.read('1', 'chat'), null);
+    app.discardChatDraft();
+    app.saveChatDraft();
+    assert.equal(context.smartClaimDrafts.read('1', 'chat'), null);
+});

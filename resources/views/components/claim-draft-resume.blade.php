@@ -1,5 +1,5 @@
 <script src="{{ asset('js/claim-drafts.js') }}" defer></script>
-<div x-data="{ formDraft: null, chatDraft: null, init() { this.formDraft = smartClaimDrafts.read('{{ auth()->id() }}'); this.chatDraft = smartClaimDrafts.read('{{ auth()->id() }}', 'chat'); } }" class="space-y-2">
+<div x-data="{ formDraft: null, chatDraft: null, init() { @if(session('claim_draft_submitted')) smartClaimDrafts.discard('{{ auth()->id() }}'); @endif this.formDraft = smartClaimDrafts.read('{{ auth()->id() }}'); this.chatDraft = smartClaimDrafts.read('{{ auth()->id() }}', 'chat'); } }" class="space-y-2">
     <template x-if="formDraft || chatDraft">
         <section class="rounded-xl border border-blue-100 bg-blue-50 p-4 text-sm text-slate-700">
             <p class="font-semibold">Continue where you left</p>
