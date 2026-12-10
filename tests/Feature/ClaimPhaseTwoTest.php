@@ -105,7 +105,7 @@ class ClaimPhaseTwoTest extends TestCase
         $this->assertSame('Pending', $log->old_values['status']);
         $this->assertSame('Please attach a readable copy', $log->new_values['remarks']);
         $claim->refresh()->update(['status' => 'Pending']);
-        $this->post(route('manager.claims.status', $claim->claim_id), ['status' => 'Rejected', 'rejection_reason' => 'Not business expense', 'remarks' => 'Personal purchase confirmed'])->assertRedirect();
+        $this->actingAs(User::factory()->create(['role' => 'Finance']))->post(route('finance.claims.status', $claim->claim_id), ['status' => 'Rejected', 'rejection_reason' => 'Not business expense', 'remarks' => 'Personal purchase confirmed'])->assertRedirect();
         $this->assertSame('Rejected', $claim->fresh()->status);
     }
 

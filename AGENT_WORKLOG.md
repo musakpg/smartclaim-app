@@ -214,3 +214,7 @@
 - File: `tests/Browser/claim-drafts.test.cjs`
   - Reason: Verify draft persistence and recovery, user isolation and receipt submit-chip deduplication independently of an LLM or production database.
   - Change: Added Node behavior tests for storage, expiry, deduplicated suggestions and automatic OCR draft recovery without restoring file bytes.
+
+- Follow-up: `resources/views/finance/auditing.blade.php` and `tests/Feature/ClaimPhaseTwoTest.php`
+  - Reason: Finance needed a visible structured rejection path alongside the existing revision and pre-approval controls.
+  - Change: Added reason, mandatory notes and explicit rejection confirmation using the existing locked decision endpoint; exercise Finance rejection in the decision regression test.

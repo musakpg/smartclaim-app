@@ -450,6 +450,19 @@
                             </form>
                         </div>
                     </template>
+                    <template x-if="activeClaim.status === 'Pending'">
+                        <details class="rounded-xl border border-rose-100 p-3 text-xs">
+                            <summary class="cursor-pointer font-semibold text-rose-700">Reject claim with reason</summary>
+                            <form :action="'/finance/claims/' + activeClaim.claim_id + '/status'" method="POST" class="space-y-2 mt-2" x-data="{ rejecting: false }" @submit="rejecting = true">
+                                @csrf
+                                <input type="hidden" name="status" value="Rejected">
+                                <label class="block">Reason<select name="rejection_reason" required class="w-full border rounded p-2"><option value="">Select a reason</option>@foreach($rejectionReasons as $reason)<option value="{{ $reason->title }}">{{ $reason->title }}</option>@endforeach<option value="Other">Other</option></select></label>
+                                <label class="block">Notes<textarea name="remarks" required minlength="5" maxlength="1000" class="w-full border rounded p-2"></textarea></label>
+                                <label class="flex gap-2"><input type="checkbox" required> I confirm rejection of this voucher</label>
+                                <button type="submit" :disabled="rejecting" class="rounded bg-rose-700 text-white px-3 py-2">Confirm rejection</button>
+                            </form>
+                        </details>
+                    </template>
                     <button type="button" @click="closeModal()"
                         class="text-xs text-slate-400 font-bold hover:underline text-center cursor-pointer">
                         Close Screen
