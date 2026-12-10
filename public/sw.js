@@ -1,11 +1,32 @@
 const DEFAULT_TARGET = '/dashboard';
+const SHELL_CACHE = 'smartclaim-shell-v1';
+const SHELL_ASSETS = [
+    '/manifest.json',
+    '/favicon.ico',
+    '/apple-touch-icon.png',
+    '/icons/icon-192x192.png',
+    '/icons/icon-512x512.png',
+    '/icons/icon-maskable-192x192.png',
+    '/icons/icon-maskable-512x512.png',
+];
 
 self.addEventListener('install', event => {
-    event.waitUntil(self.skipWaiting());
+    event.waitUntil((async () => {
+        const cache = await caches.open(SHELL_CACHE);
+        await Promise.allSettled(SHELL_ASSETS.map(async asset => {
+            const response = await fetch(asset, { cache: 'reload' });
+            if (response.ok) await cache.put(asset, response);
+        }));
+        await self.skipWaiting();
+    })());
 });
 
 self.addEventListener('activate', event => {
-    event.waitUntil(self.clients.claim());
+    event.waitUntil((async () => {
+        const oldCaches = (await caches.keys()).filter(key => key.startsWith('smartclaim-shell-') && key !== SHELL_CACHE);
+        await Promise.all(oldCaches.map(key => caches.delete(key)));
+        await self.clients.claim();
+    })());
 });
 
 // Always fetch Laravel page navigations from the network. Authenticated HTML is
@@ -14,14 +35,34 @@ self.addEventListener('fetch', event => {
     const request = event.request;
     const requestUrl = new URL(request.url);
 
-    if (request.method !== 'GET' || requestUrl.origin !== self.location.origin || request.mode !== 'navigate') {
+    if (request.method !== 'GET' || requestUrl.origin !== self.location.origin) {
         return;
     }
 
-    event.respondWith(fetch(request).catch(() => new Response(
-        'SmartClaim is temporarily offline. Reconnect and try again.',
-        { status: 503, statusText: 'Service Unavailable', headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
-    )));
+    if (request.mode === 'navigate') {
+        event.respondWith(fetch(request).catch(() => new Response(
+            'SmartClaim is temporarily offline. Reconnect and try again.',
+            { status: 503, statusText: 'Service Unavailable', headers: { 'Content-Type': 'text/plain; charset=utf-8' } }
+        )));
+        return;
+    }
+
+    const path = requestUrl.pathname;
+    const isShellAsset = SHELL_ASSETS.includes(path) || path.startsWith('/build/assets/');
+    if (!isShellAsset || path.startsWith('/files/') || path.startsWith('/api/')) return;
+
+    event.respondWith((async () => {
+        const cache = await caches.open(SHELL_CACHE);
+        try {
+            const response = await fetch(request);
+            if (response.ok && response.type === 'basic') await cache.put(request, response.clone());
+            return response;
+        } catch (error) {
+            const cached = await cache.match(request);
+            if (cached) return cached;
+            throw error;
+        }
+    })());
 });
 
 self.addEventListener('push', event => {

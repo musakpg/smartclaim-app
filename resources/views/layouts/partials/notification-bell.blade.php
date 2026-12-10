@@ -93,11 +93,6 @@
                 this.loadNotifications();
                 setInterval(() => this.loadNotifications(), 30000);
 
-                if ('serviceWorker' in navigator) {
-                    navigator.serviceWorker.register('/sw.js').catch(err => {
-                        console.warn('SW register fail:', err);
-                    });
-                }
             },
 
             loadNotifications() {

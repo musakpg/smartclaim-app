@@ -58,6 +58,16 @@ use NotificationChannels\WebPush\PushSubscription;
 | 1. Authentication Gateways
 |--------------------------------------------------------------------------
 */
+Route::get('/manifest.json', function () {
+    $manifest = file_get_contents(resource_path('pwa/manifest.json'));
+
+    return response($manifest, 200, [
+        'Content-Type' => 'application/manifest+json; charset=utf-8',
+        'Cache-Control' => 'public, max-age=3600',
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
+})->name('pwa.manifest');
+
 Route::get('/', [AuthController::class, 'showLogin'])->name('login');
 Route::get('login/process', function () {
     return redirect()->route('login');

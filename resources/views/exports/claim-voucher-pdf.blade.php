@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>SmartClaim Payment Voucher - CLM-{{ $claim->claim_id }}</title>
-    <link rel="manifest" href="/manifest.json">
+    <link rel="manifest" href="{{ route('pwa.manifest') }}">
     <meta name="theme-color" content="#0b1727">
     <style>
         body {

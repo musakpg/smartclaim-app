@@ -69,3 +69,31 @@
 - File: resources/views/finance/auditing.blade.php
 - Reason: Correct Finance claim detail attachment previews.
 - Change: Receipt image sizing and mileage card natural-height/full-width styling; retained zoom interaction.
+# 2026-12-11 06:03 +08:00
+- File: `routes/web.php`
+  - Reason: Chrome received the static manifest with `application/json`, and the manifest URL needed public, explicit MIME handling.
+  - Change: Added an unauthenticated `/manifest.json` route serving the PWA manifest as `application/manifest+json` with safe cache and nosniff headers.
+- File: `resources/pwa/manifest.json`
+  - Reason: Provide a source manifest for the public Laravel endpoint and a stable login start URL.
+  - Change: Defined complete install metadata, root scope/start URL, and separate standard and maskable 192px/512px PNG icons.
+- File: `public/manifest.json`
+  - Reason: The public static file bypassed Laravel's manifest MIME response.
+  - Change: Removed the static copy so `/manifest.json` resolves through the public route.
+- Files: `public/icons/icon-maskable-192x192.png`, `public/icons/icon-maskable-512x512.png`
+  - Reason: The existing icon artwork was edge-to-edge and unsuitable when masked by supported launchers.
+  - Change: Added centered padded variants sized for maskable icon safe zones.
+- File: `public/favicon.ico`
+  - Reason: The existing favicon was a zero-byte file.
+  - Change: Replaced it with a validated 32x32 ICO image.
+- File: `public/sw.js`
+  - Reason: The service worker did not cache shell assets and needed explicit safeguards around authenticated content.
+  - Change: Added a small public shell-asset cache, old-cache cleanup, network-only navigation, and exclusions for private files and API routes.
+- Files: `resources/views/layouts/partials/pwa-head.blade.php`, `resources/views/layouts/partials/notification-bell.blade.php`
+  - Reason: Keep manifest linking consistent and avoid duplicate service-worker registration.
+  - Change: Pointed the shared PWA head at the explicit manifest route, linked the validated favicon, and surfaced registration errors; removed the second registration attempt.
+- Files: `resources/views/claims/pdf_voucher.blade.php`, `resources/views/exports/claim-voucher-pdf.blade.php`, `resources/views/errors/403.blade.php`, `resources/views/errors/404.blade.php`, `resources/views/errors/419.blade.php`, `resources/views/errors/500.blade.php`
+  - Reason: Keep PWA manifest discovery consistent on standalone web views.
+  - Change: Updated PDF manifest links and included the shared PWA head on app error pages.
+- File: `tests/Feature/PwaAssetsTest.php`
+  - Reason: Guard the install metadata, MIME type, required icon dimensions, login link, and service-worker cache boundaries.
+  - Change: Added feature coverage for the public manifest and shell-cache safety.

@@ -4,7 +4,7 @@
 <head>
     <meta charset="UTF-8">
     <title>Official Claim Voucher #CLM-{{ str_pad($claim->claim_id, 4, '0', STR_PAD_LEFT) }}</title>
-    <link rel="manifest" href="/manifest.json">
+    <link rel="manifest" href="{{ route('pwa.manifest') }}">
     <meta name="theme-color" content="#0b1727">
     <style>
         body {
