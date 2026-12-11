@@ -222,3 +222,21 @@
 - Follow-up: `resources/views/claims/create.blade.php`, `resources/views/components/chatbot-widget.blade.php`, `resources/views/components/claim-draft-resume.blade.php`, `tests/Browser/claim-drafts.test.cjs`
   - Reason: Discarded or completed drafts must not be recreated by a subsequent navigation save.
   - Change: Suppress unchanged discarded form drafts, reset discarded chat fields, hide successfully submitted drafts before card initialization, and add a discard/auto-save regression case.
+
+
+- File: `app/Http/Controllers/PolicyConfigController.php`
+  - Reason: Company Policy did not load category-specific claim date settings or apply configured defaults to the view.
+  - Change: Eager-load policy categories, normalize missing values from the 90-day/flag defaults, and pass defaults to the view.
+- File: `resources/views/policy/index.blade.php`
+  - Reason: Staff and managers could not see the configured claim validity period or how missing, future, and expired dates are handled.
+  - Change: Add a readable category-by-category date rules section, read-only indicator for non-managers, and a Manager-only link to the protected editor.
+- File: `resources/views/manager/expense-policies.blade.php`
+  - Reason: Existing manager controls did not explain the 90-day default or clearly group the date handling choices.
+  - Change: Clarify validity and handling labels and describe the default window.
+- File: `tests/Feature/CompanyPolicyVisibilityTest.php`
+  - Reason: Cover Staff read-only visibility and Manager configuration access without production data.
+  - Change: Add role-based feature tests for rendered policy values, protected editor access, and denied Staff edits.
+
+- File: `resources/views/layouts/partials/manager-sidebar.blade.php`
+  - Reason: Managers had no direct navigation entry to the shared Company Policy rules page.
+  - Change: Add a role-protected sidebar link to Company Policy & Date Rules.

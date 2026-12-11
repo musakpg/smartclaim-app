@@ -24,8 +24,12 @@
 
     <div class="min-h-screen flex flex-col lg:flex-row">
 
-        <!-- Staff Sidebar Partial -->
-        @include('layouts.partials.staff-sidebar')
+        <!-- Role-specific navigation -->
+        @if(strtolower(auth()->user()->role ?? '') === 'manager')
+            @include('layouts.partials.manager-sidebar')
+        @else
+            @include('layouts.partials.staff-sidebar')
+        @endif
 
         <!-- Main Workspace Area -->
         <div class="flex-1 flex flex-col min-w-0 overflow-hidden">
@@ -41,6 +45,57 @@
                     <p class="text-xs md:text-sm text-slate-500">Aero Art Sdn Bhd Corporate Expense Eligibility Rates &
                         Maximum Budget Ceilings.</p>
                 </div>
+
+                <!-- Claim date validity and handling rules -->
+                <section class="bg-blue-50/70 p-5 md:p-6 rounded-3xl border border-blue-100 shadow-xs space-y-4" aria-labelledby="claim-date-rules-title">
+                    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 border-b border-blue-100 pb-3">
+                        <div>
+                            <h2 id="claim-date-rules-title" class="text-sm font-bold text-slate-800 flex items-center gap-2">
+                                <i class="fa-solid fa-calendar-check text-blue-600"></i> Claim Date Validity & Handling
+                            </h2>
+                            <p class="mt-1 text-xs text-slate-600">The default claim window is {{ $defaultValidityDays }} days{{ $defaultValidityDays == 90 ? ' (about 3 months)' : '' }}. Claims dated in the future, missing a transaction date, or older than the applicable window follow the handling choice shown for their category.</p>
+                        </div>
+                        @if(strtolower(auth()->user()->role ?? '') === 'manager')
+                            <a href="{{ route('manager.expense_policies') }}" class="inline-flex items-center justify-center gap-2 rounded-xl border border-blue-200 bg-white px-3 py-2 text-xs font-bold text-blue-800 hover:bg-blue-100 whitespace-nowrap">
+                                <i class="fa-solid fa-sliders"></i> Configure policy settings
+                            </a>
+                        @else
+                            <span class="inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-slate-600 border border-blue-100"><i class="fa-solid fa-eye text-blue-500"></i> Read-only policy</span>
+                        @endif
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs">
+                        <div class="rounded-2xl bg-white border border-blue-100 p-3"><strong class="block text-slate-800">Expired date</strong><span class="text-slate-600">A transaction outside the category's validity window.</span></div>
+                        <div class="rounded-2xl bg-white border border-blue-100 p-3"><strong class="block text-slate-800">Future date</strong><span class="text-slate-600">A transaction date later than today.</span></div>
+                        <div class="rounded-2xl bg-white border border-blue-100 p-3"><strong class="block text-slate-800">Missing date</strong><span class="text-slate-600">A claim with no transaction date recorded.</span></div>
+                    </div>
+
+                    <div class="overflow-x-auto rounded-2xl border border-blue-100 bg-white">
+                        <table class="w-full min-w-[560px] text-left text-xs">
+                            <thead class="bg-blue-50 text-slate-600"><tr><th class="px-4 py-3 font-bold">Category</th><th class="px-4 py-3 font-bold">Validity period</th><th class="px-4 py-3 font-bold">When the date is expired, future or missing</th></tr></thead>
+                            <tbody class="divide-y divide-slate-100">
+                                @forelse($expensePolicies as $policy)
+                                    <tr>
+                                        <td class="px-4 py-3 font-semibold text-slate-800">{{ $policy->category->name ?? 'Unknown Category' }}</td>
+                                        <td class="px-4 py-3 font-mono font-bold text-slate-700">{{ $policy->validity_days }} days</td>
+                                        <td class="px-4 py-3 text-slate-700">
+                                            @if($policy->date_violation_action === 'block')
+                                                Block claim submission
+                                            @elseif($policy->date_violation_action === 'ignore')
+                                                Accept without a date warning
+                                            @else
+                                                Flag for review
+                                            @endif
+                                        </td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="3" class="px-4 py-4 text-slate-600">Default handling: {{ $defaultDateViolationAction === 'block' ? 'block submission' : ($defaultDateViolationAction === 'ignore' ? 'accept without a warning' : 'flag for review') }}.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                    <p class="text-[11px] text-slate-500">These date rules do not change the status of an existing claim by themselves. Claims set to Flag for review are sent for human review.</p>
+                </section>
 
                 <!-- 1. DYNAMIC MILEAGE CLAIM RATES (EXACT 2-CARD GRID) -->
                 <div class="bg-white p-5 md:p-6 rounded-3xl border border-slate-200/60 shadow-xs space-y-4">

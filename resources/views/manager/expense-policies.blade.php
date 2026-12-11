@@ -208,9 +208,10 @@
                 </div>
 
                 <div class="space-y-1.5">
-                    <label class="block text-xs font-bold text-slate-700">Claim validity (days)</label>
+                    <label class="block text-xs font-bold text-slate-700">Claim validity period (days)</label>
                     <input type="number" name="validity_days" min="1" max="3660" required x-model="editPolicy.validity_days" class="w-full rounded-xl border p-2">
-                    <label class="block text-xs font-bold text-slate-700">Missing, future or expired claim date</label>
+                    <p class="text-xs text-slate-500">Default is 90 days (about 3 months). A claim is considered expired when its transaction date is older than this period.</p>
+                    <label class="block text-xs font-bold text-slate-700">Handling for missing, future or expired dates</label>
                     <select name="date_violation_action" x-model="editPolicy.date_violation_action" class="w-full rounded-xl border p-2"><option value="warn">Flag for review</option><option value="block">Block submission</option><option value="ignore">Do not flag</option></select>
                     <label class="block text-xs font-bold text-slate-700">Policy Status</label>
                     <select name="is_active" x-model="editPolicy.is_active" class="w-full border border-slate-200 rounded-xl bg-white px-4 py-2.5 text-slate-800 focus:ring-2 focus:ring-blue-500 text-sm font-medium outline-none">

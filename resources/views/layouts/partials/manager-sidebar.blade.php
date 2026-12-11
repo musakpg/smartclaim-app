@@ -137,6 +137,10 @@
                         class="block px-3 py-2 rounded-lg transition-colors {{ request()->routeIs('manager.user_management*') ? 'text-slate-900 font-bold bg-slate-100' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50' }}">
                         <i class="fa-solid fa-users-gear text-[11px] mr-2"></i> User Management
                     </a>
+                    <a href="{{ route('policy.index') }}"
+                        class="block px-3 py-2 rounded-lg transition-colors {{ request()->routeIs('policy.index') ? 'text-slate-900 font-bold bg-slate-100' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50' }}">
+                        <i class="fa-solid fa-calendar-check text-[11px] mr-2"></i> Company Policy & Date Rules
+                    </a>
                     <a href="{{ route('manager.expense_policies') }}"
                         class="block px-3 py-2 rounded-lg transition-colors {{ request()->routeIs('manager.expense_policies*') ? 'text-slate-900 font-bold bg-slate-100' : 'text-slate-500 hover:text-slate-900 hover:bg-slate-50' }}">
                         <i class="fa-solid fa-shield-halved text-[11px] mr-2"></i> Expense Policies & Caps

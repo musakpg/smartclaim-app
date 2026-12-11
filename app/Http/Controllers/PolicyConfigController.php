@@ -26,10 +26,17 @@ class PolicyConfigController extends Controller
         }
 
         $expensePolicies = class_exists(ExpensePolicy::class)
-            ? ExpensePolicy::where('is_active', true)->get()
+            ? ExpensePolicy::with('category')->where('is_active', true)->get()->map(function ($policy) {
+                $policy->validity_days = $policy->validity_days ?: config('claims.validity_days', 90);
+                $policy->date_violation_action = $policy->date_violation_action ?: config('claims.date_violation_action', 'warn');
+                return $policy;
+            })
             : collect();
 
-        return view('policy.index', compact('expensePolicies', 'mileageRates'));
+        $defaultValidityDays = config('claims.validity_days', 90);
+        $defaultDateViolationAction = config('claims.date_violation_action', 'warn');
+
+        return view('policy.index', compact('expensePolicies', 'mileageRates', 'defaultValidityDays', 'defaultDateViolationAction'));
     }
 
     /**
